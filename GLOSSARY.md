@@ -50,3 +50,33 @@ _Avoid_: External session, foreign dragon
 
 **Unclaimed lands**:
 The camp where wild dragons gather when their folder lies outside every realm.
+
+### Workflows
+
+**Workflow**:
+A named sequence of steps that a run follows over a ticket, with the loops a failing step may take back to an earlier one.
+_Avoid_: Pipeline, playbook
+
+**Step**:
+One unit of a workflow, made of a check, its work, and a recover. Either a script step or a judge step.
+_Avoid_: Task, stage, phase
+
+**Script step**:
+A step whose work is deterministic: git, the issue tracker, the repo's checks. No agent takes part.
+_Avoid_: Tool step, action
+
+**Judge step**:
+A step where an agent makes a decision only it can make, and answers with it. A judge step changes nothing outside the code it is asked to write; the steps after it act on its answer.
+_Avoid_: Skill step, agent step, AI step
+
+**Check**:
+A step's test, before it changes anything, that it can run safely. A failed check leaves everything as it was.
+_Avoid_: Preflight, guard, precondition
+
+**Recover**:
+What a step does when its work fails: reverse what it can, mark the failure where people will see it, and say what went wrong. It answers for its own step only, never for earlier ones.
+_Avoid_: Undo, rollback, compensate
+
+**Fan-out**:
+One step run as several copies at the same time, one for each item of a list. Only a step that changes no files may fan out.
+_Avoid_: Parallel step, map
