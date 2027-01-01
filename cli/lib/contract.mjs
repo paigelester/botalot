@@ -6,7 +6,7 @@ import { loadWorkflow, reviewNames, stackNames, workflowNames } from "./brain.mj
 
 export const CONTRACT_FILE = ".factory/contract.json";
 
-export const DEFAULT_SPECS = "openspec/specs";
+export const DEFAULT_OPENSPEC = "openspec";
 export const DEFAULT_LIMITS = { minutesPerRun: 60, maxRuns: 2, pauseAtQuotaPercent: 80 };
 
 /** A folder inside the repo, written the same way on every machine: "docs/specs", not "/docs", "../docs" or "docs\\specs". */
@@ -14,7 +14,7 @@ const isFolder = (v) => typeof v === "string" && /^[\w.-]+(\/[\w.-]+)*$/.test(v)
 
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s.trim());
 
-const SPECS_PROBLEM = `"specs" must be a folder inside the repo, such as "${DEFAULT_SPECS}".`;
+const OPENSPEC_PROBLEM = `"openspec" must be a folder inside the repo, such as "${DEFAULT_OPENSPEC}".`;
 
 /** Read the contract in `repo`. Returns `{ contract, problems }`; `contract` is null when it can't be read. */
 export function readContract(repo) {
@@ -73,18 +73,18 @@ export function contractProblems(contract, brainVersion = BRAIN_VERSION) {
   if (contract.allow !== undefined && !isStrings(contract.allow)) problems.push(`"allow" must be a list of extra shell commands an agent may run.`);
   if (contract.defaultBranch !== undefined && typeof contract.defaultBranch !== "string") problems.push(`"defaultBranch" must be a branch name.`);
   if (contract.mcp !== undefined && typeof contract.mcp !== "boolean") problems.push(`"mcp" must be true or false: whether agent steps load this machine's MCP servers.`);
-  if (contract.specs !== undefined && !isFolder(contract.specs)) problems.push(SPECS_PROBLEM);
+  if (contract.openspec !== undefined && !isFolder(contract.openspec)) problems.push(OPENSPEC_PROBLEM);
   return problems;
 }
 
-/** The folder a repo keeps its specs in. A repo with no contract, or one that doesn't say, uses the default. */
-export function specsFolder(repo) {
-  if (!existsSync(join(repo, CONTRACT_FILE))) return DEFAULT_SPECS;
+/** The folder a repo keeps its OpenSpec files in, with `changes/` and `specs/` inside. A repo with no contract, or one that doesn't say, uses the default. */
+export function openspecFolder(repo) {
+  if (!existsSync(join(repo, CONTRACT_FILE))) return DEFAULT_OPENSPEC;
   const { contract, problems } = readContract(repo);
   if (!contract) throw new Error(problems.join("\n"));
-  if (contract.specs === undefined) return DEFAULT_SPECS;
-  if (!isFolder(contract.specs)) throw new Error(SPECS_PROBLEM);
-  return contract.specs;
+  if (contract.openspec === undefined) return DEFAULT_OPENSPEC;
+  if (!isFolder(contract.openspec)) throw new Error(OPENSPEC_PROBLEM);
+  return contract.openspec;
 }
 
 /** What `workflow` needs that the contract doesn't provide. A need is a dot path such as "commands.verify". */

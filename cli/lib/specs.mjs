@@ -1,8 +1,8 @@
 // The spec ticket and the design ticket, in their one fixed format. No agent, no GitHub.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CONTRACT_FILE, DEFAULT_SPECS, specsFolder } from "./contract.mjs";
+import { CONTRACT_FILE, DEFAULT_OPENSPEC, openspecFolder } from "./contract.mjs";
 import { runShell, toolCommand } from "./exec.mjs";
 
 export const SPEC_DRAFT = "spec.md";
@@ -11,15 +11,23 @@ const SPEC_NUMBER = "#<spec ticket>";
 
 const lines = (text) => text.replace(/\r\n/g, "\n").trim().split("\n").map((l) => l.trimEnd());
 
-/** The spec's own `# ` title, which names both tickets. */
-function specTitle(spec) {
-  return lines(spec)[0].match(/^#\s+(.+)$/)?.[1] ?? null;
+/** The sections a proposal has, and no others, so every spec ticket reads the same. */
+const PROPOSAL_SECTIONS = ["## Why", "## What Changes"];
+
+/** The proposal's `# ` title, which names both tickets. */
+function titleOf(proposal) {
+  return lines(proposal)[0].match(/^#\s+(.+)$/)?.[1] ?? null;
 }
 
-/** What stops a spec going in a ticket. `openspec validate` checks the rest of its shape. */
-export function specProblems(spec) {
+/** What stops a change going in a ticket. OpenSpec's own check covers the rest of its shape. */
+export function specProblems({ proposal, spec }) {
   const problems = [];
-  if (!specTitle(spec)) problems.push('The spec has no title: start it with a "# " line.');
+  const title = titleOf(proposal);
+  if (!title || /^proposal$/i.test(title)) problems.push('The proposal needs a title that names the feature, such as "# Freezer", on its first line.');
+  const sections = parts(proposal).slice(1);
+  if (sections.map((p) => p.name).join("\n") !== PROPOSAL_SECTIONS.join("\n")) problems.push(`The proposal's sections must be ${PROPOSAL_SECTIONS.map((n) => `"${n}"`).join(" then ")}, and nothing else.`);
+  for (const { name, body } of sections) if (!body.join("")) problems.push(`The proposal's "${name}" is empty.`);
+
   let scenario = null;
   const finish = () => {
     for (const step of ["WHEN", "THEN"]) if (scenario && !scenario.steps.has(step)) problems.push(`Scenario "${scenario.title}" has no ${step} step.`);
@@ -28,8 +36,8 @@ export function specProblems(spec) {
   for (const line of lines(spec)) {
     if (/^#{1,6}\s/.test(line)) {
       finish();
-      const title = line.match(/^####\s+Scenario:\s*(.+)$/i)?.[1];
-      if (title) scenario = { title, steps: new Set() };
+      const named = line.match(/^####\s+Scenario:\s*(.+)$/i)?.[1];
+      if (named) scenario = { title: named, steps: new Set() };
     }
     const step = line.match(/^\s*[-*]\s+\*\*(WHEN|THEN)\*\*/i);
     if (scenario && step) scenario.steps.add(step[1].toUpperCase());
@@ -38,13 +46,17 @@ export function specProblems(spec) {
   return problems;
 }
 
-/** The ticket that adds a spec to the repo. Its first line is the ticket's title. */
-export function specTicket(path, spec) {
-  const text = lines(spec).join("\n");
-  // The fence has to be longer than any inside the spec, or the spec would end early.
+/** A file's text in a code block. The fence is longer than any inside the file, or the file would end early. */
+function fenced(file) {
+  const text = lines(file).join("\n");
   const longest = Math.max(2, ...[...text.matchAll(/^\s*(`{3,})/gm)].map((m) => m[1].length));
   const fence = "`".repeat(longest + 1);
-  return `Spec: ${specTitle(spec)}
+  return `${fence}markdown\n${text}\n${fence}`;
+}
+
+/** The ticket that adds a change's proposal and spec to the repo. Its first line is the ticket's title. */
+export function specTicket({ proposalPath, specPath, proposal, spec }) {
+  return `Spec: ${titleOf(proposal)}
 
 **Type:** spec
 
@@ -52,19 +64,21 @@ export function specTicket(path, spec) {
 Add new spec to the repository.
 
 ## Acceptance criteria
-- [ ] The spec is at \`${path}\`, word for word as below
+- [ ] The proposal is at \`${proposalPath}\`, word for word as below
+- [ ] The spec is at \`${specPath}\`, word for word as below
 - [ ] The OpenSpec format check passes
 
+## Proposal
+${fenced(proposal)}
+
 ## Spec
-${fence}markdown
-${text}
-${fence}
+${fenced(spec)}
 `;
 }
 
 /** The ticket that designs the screens for a spec, blocked by the spec's ticket. */
-export function designTicket(path, spec) {
-  return `Design: ${specTitle(spec)}
+export function designTicket({ specPath, proposal }) {
+  return `Design: ${titleOf(proposal)}
 
 **Type:** design
 
@@ -72,10 +86,10 @@ export function designTicket(path, spec) {
 Design the screens for a spec.
 
 ## Blocked by
-${SPEC_NUMBER} Spec: ${specTitle(spec)}
+${SPEC_NUMBER} Spec: ${titleOf(proposal)}
 
 ## Spec
-\`${path}\`
+\`${specPath}\`
 
 ## Acceptance criteria
 - [ ] Every scenario in the spec is covered by a screen
@@ -120,49 +134,55 @@ export function formatProblems(file, text, expected) {
   return problems;
 }
 
-function readSpec(repo, area) {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(area)) throw new Error(`"${area}" is not an area. Give the name of a folder in ${specsFolder(repo)}/, such as freezer.`);
-  const path = `${specsFolder(repo)}/${area}/spec.md`;
-  if (!existsSync(join(repo, path))) throw new Error(`${path} is missing. Write the spec there first, or change "specs" in ${CONTRACT_FILE}.`);
-  const spec = readFileSync(join(repo, path), "utf8");
-  const problems = specProblems(spec);
-  if (problems.length) throw new Error(`The spec isn't ready for a ticket:\n${problems.map((p) => `- ${p}`).join("\n")}`);
-  return { path, spec };
+/** Read a change from `<openspec folder>/changes/<change>/`: its proposal and its one spec. */
+function readChange(repo, change) {
+  const dir = `${openspecFolder(repo)}/changes/${change}`;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(change)) throw new Error(`"${change}" is not a change. Give the name of a folder in ${openspecFolder(repo)}/changes/, such as add-freezer.`);
+  const proposalPath = `${dir}/proposal.md`;
+  if (!existsSync(join(repo, proposalPath))) throw new Error(`${proposalPath} is missing. Write it first, or change "openspec" in ${CONTRACT_FILE}.`);
+  const specsDir = join(repo, dir, "specs");
+  const areas = existsSync(specsDir) ? readdirSync(specsDir).filter((area) => existsSync(join(specsDir, area, "spec.md"))) : [];
+  if (areas.length !== 1) throw new Error(`${dir}/specs/ must hold one <area>/spec.md, and it has ${areas.length || "none"}. A spec ticket adds one spec, so give each area its own change.`);
+  const specPath = `${dir}/specs/${areas[0]}/spec.md`;
+  const files = { proposalPath, specPath, proposal: readFileSync(join(repo, proposalPath), "utf8"), spec: readFileSync(join(repo, specPath), "utf8") };
+  const problems = specProblems(files);
+  if (problems.length) throw new Error(`The change isn't ready for a ticket:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+  return files;
 }
 
 /**
- * OpenSpec's own format check on one spec. OpenSpec only looks in openspec/specs/, so it gets a copy laid out that
- * way, and the repo can keep its specs anywhere.
+ * OpenSpec's own format check on one change. OpenSpec only looks in `openspec/`, so it gets a copy under that name,
+ * and the repo can keep the folder anywhere.
  */
-export async function checkSpec(repo, area) {
-  const { path, spec } = readSpec(repo, area);
+export async function checkSpec(repo, change) {
+  const { specPath } = readChange(repo, change);
   const copy = mkdtempSync(join(tmpdir(), "botalot-openspec-"));
   try {
-    mkdirSync(join(copy, DEFAULT_SPECS, area), { recursive: true });
-    writeFileSync(join(copy, DEFAULT_SPECS, area, "spec.md"), spec);
+    cpSync(join(repo, openspecFolder(repo)), join(copy, DEFAULT_OPENSPEC), { recursive: true });
     const openspec = toolCommand("BOTALOT_OPENSPEC_CMD", "npx --yes @fission-ai/openspec@2.4.2").join(" ");
-    const { code, output } = await runShell(`${openspec} validate ${area} --type spec --strict --no-interactive`, { cwd: copy, env: { OPENSPEC_TELEMETRY: "0" } });
-    return { ok: code === 0, path, output: output.trim() };
+    const { code, output } = await runShell(`${openspec} validate ${change} --type change --strict --no-interactive`, { cwd: copy, env: { OPENSPEC_TELEMETRY: "0" } });
+    // OpenSpec passes a change to a requirement that no built spec has, and only mentions that it could never be merged in.
+    return { ok: code === 0 && !output.includes("Archive would refuse"), path: specPath, output: output.trim() };
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 }
 
 /** Write a spec's ticket into a folder, and its design ticket when it needs one. Returns the file names. */
-export function writeTickets(repo, area, dir, { design = false } = {}) {
-  const { path, spec } = readSpec(repo, area);
+export function writeTickets(repo, change, dir, { design = false } = {}) {
+  const files = readChange(repo, change);
   mkdirSync(dir, { recursive: true });
   if (readdirSync(dir).length) throw new Error(`${dir} is not empty. Give a new folder for the draft tickets.`);
-  const drafts = { [SPEC_DRAFT]: specTicket(path, spec), ...(design && { [DESIGN_DRAFT]: designTicket(path, spec) }) };
+  const drafts = { [SPEC_DRAFT]: specTicket(files), ...(design && { [DESIGN_DRAFT]: designTicket(files) }) };
   for (const [file, text] of Object.entries(drafts)) writeFileSync(join(dir, file), text);
   return Object.keys(drafts);
 }
 
 /** Check a folder of drafts against the spec and the fixed format: a spec ticket, and at most a design ticket. */
-export function checkTickets(repo, area, dir) {
-  const { path, spec } = readSpec(repo, area);
+export function checkTickets(repo, change, dir) {
+  const wanted = readChange(repo, change);
   if (!existsSync(dir)) throw new Error(`${dir} does not exist. Give the folder that holds the draft tickets.`);
-  const expected = { [SPEC_DRAFT]: specTicket(path, spec), [DESIGN_DRAFT]: designTicket(path, spec) };
+  const expected = { [SPEC_DRAFT]: specTicket(wanted), [DESIGN_DRAFT]: designTicket(wanted) };
   const files = readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
   const problems = files.includes(SPEC_DRAFT) ? [] : [`There is no ${SPEC_DRAFT}, the ticket that adds the spec.`];
   for (const file of files) {

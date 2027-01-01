@@ -18,12 +18,12 @@ Claude Code and GitHub Issues only.
 
 ## From an idea to a spec ticket
 
-`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything. To keep specs in another folder, set `specs` in the repo's contract.
+`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything. The spec stays in `openspec/changes/` until it is built. If the repo's `openspec` folder is somewhere else, set `openspec` in its contract.
 
 ```
-spec      you and Claude write openspec/specs/<area>/spec.md; `botalot check-spec` checks its shape
+spec      you and Claude write a change in openspec/changes/: a short proposal and the spec; `botalot check-spec` checks its shape
 clear     a fresh agent looks for anything vague, padded or repeated; you approve the spec
-tickets   `botalot spec-tickets` writes them in one fixed format, with the spec word for word
+tickets   `botalot spec-tickets` writes them in one fixed format, with the proposal and spec word for word
 match     `botalot check-tickets` refuses a ticket whose sections or words differ; you approve, then they go on GitHub
 ```
 
@@ -126,7 +126,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    | `allow` | Optional. Extra shell commands an agent may run without asking. |
    | `mcp` | Optional. `true` lets agent steps load the machine's MCP servers. Off by default: they cost tokens on every step. |
    | `defaultBranch` | Optional. The branch work starts from and PRs target. |
-   | `specs` | Optional. The folder that holds the repo's specs, one `<area>/spec.md` each. Default `openspec/specs`, which a repo with no contract uses too. |
+   | `openspec` | Optional. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. Default `openspec`, which a repo with no contract uses too. |
 
 3. **Confirm the checks pass on a clean checkout**, then commit the contract:
 
@@ -150,9 +150,9 @@ botalot skill <name> [--ticket <n>]   Try one step skill by itself, to test it. 
 botalot board [--json]                Show the tickets waiting on you
 botalot pick [ticket]                 Pick a refined ticket to work on: refined becomes selected
 botalot approve <ticket>              Approve a routed ticket: selected becomes ready
-botalot check-spec <area>             Run OpenSpec's format check on a spec, whichever folder the repo keeps specs in
-botalot spec-tickets <area> <dir>    Write the ticket that adds a spec to the repo, as a draft (--design: and its design ticket)
-botalot check-tickets <area> <dir>   Check those drafts against the spec and the fixed format, before filing them
+botalot check-spec <change>           Run OpenSpec's format check on a change in openspec/changes/
+botalot spec-tickets <change> <dir>   Write the ticket that adds a spec to the repo, as a draft (--design: and its design ticket)
+botalot check-tickets <change> <dir>  Check those drafts against the spec and the fixed format, before filing them
 botalot due [--json]                  Show the runs that should be started
 botalot list                          Show the workflows, reviews and stacks botalot has
 ```

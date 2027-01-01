@@ -36,10 +36,10 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot board [--json]                Show the tickets waiting on you: to approve, needing you, yours to build, in review
   botalot pick [ticket]                 Pick a refined ticket to work on: move it to selected (the oldest, with no number)
   botalot approve <ticket>              Approve a routed ticket: move it from selected to ready
-  botalot check-spec <area>             Run OpenSpec's format check on a spec, whichever folder the repo keeps specs in
-  botalot spec-tickets <area> <dir>     Write the ticket that adds an area's spec to the repo, as a draft
+  botalot check-spec <change>           Run OpenSpec's format check on a change in openspec/changes/
+  botalot spec-tickets <change> <dir>   Write the ticket that adds a change's spec to the repo, as a draft
                 [--design]              Write the design ticket it blocks too
-  botalot check-tickets <area> <dir>    Check those drafts against the spec and the fixed ticket format, before filing them
+  botalot check-tickets <change> <dir>  Check those drafts against the spec and the fixed ticket format, before filing them
   botalot due [--json]                  Show the runs that should be started, by each workflow's trigger
   botalot list                          Show the workflows, reviews and stacks the brain has
 
@@ -191,25 +191,25 @@ const commands = {
   },
 
   async "check-spec"() {
-    if (!rest[0]) fail("Usage: botalot check-spec <area>");
+    if (!rest[0]) fail("Usage: botalot check-spec <change>");
     const { ok, path, output } = await checkSpec(topLevel(process.cwd()), rest[0]);
     if (!ok) fail(`${path} doesn't pass the OpenSpec format check:\n${output}`);
     console.log(`${path} passes the OpenSpec format check.`);
   },
 
   async "spec-tickets"() {
-    const [area, dir] = rest;
-    if (!area || !dir) fail("Usage: botalot spec-tickets <area> <empty folder> [--design]");
-    const files = writeTickets(topLevel(process.cwd()), area, resolve(dir), { design: flags.has("--design") });
+    const [change, dir] = rest;
+    if (!change || !dir) fail("Usage: botalot spec-tickets <change> <empty folder> [--design]");
+    const files = writeTickets(topLevel(process.cwd()), change, resolve(dir), { design: flags.has("--design") });
     console.log(`Wrote ${files.join(" and ")} in ${resolve(dir)}. The first line of each is the ticket's title.`);
   },
 
   async "check-tickets"() {
-    const [area, dir] = rest;
-    if (!area || !dir) fail("Usage: botalot check-tickets <area> <folder of draft tickets>");
-    const { problems, tickets } = checkTickets(topLevel(process.cwd()), area, resolve(dir));
+    const [change, dir] = rest;
+    if (!change || !dir) fail("Usage: botalot check-tickets <change> <folder of draft tickets>");
+    const { problems, tickets } = checkTickets(topLevel(process.cwd()), change, resolve(dir));
     if (problems.length) fail(`The draft tickets don't match the format:\n${problems.map((p) => `- ${p}`).join("\n")}`);
-    console.log(`The ${tickets} draft ticket(s) have the fixed format, and the spec in them is word for word.`);
+    console.log(`The ${tickets} draft ticket(s) have the fixed format, and hold the proposal and spec word for word.`);
   },
 
   async due() {
