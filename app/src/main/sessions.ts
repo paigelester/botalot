@@ -9,7 +9,7 @@ import { addWorktree, currentBranch, gitInfo, listWorktrees } from './git'
 import { nameFor, randomName } from './names'
 import { isOpenRun, runDragonState, samePath, type RunView } from '@shared/runs'
 import { configDir } from './config'
-import { bundledCli, stopRun } from './runs'
+import { bundledCli, cli, stopRun } from './runs'
 import { skillPrompt } from '@shared/skills'
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -202,6 +202,12 @@ export class SessionManager extends EventEmitter {
     if (!binary) throw new Error(`${def.label} is not installed (no "${def.binary}" on PATH).`)
     if (req.background && req.skill) throw new Error('A dragon summoned for a skill asks you questions, so it cannot run in the background.')
     if (req.background && !req.prompt?.trim()) throw new Error('A background dragon needs a first quest: there is no terminal to type it in.')
+
+    if (req.skill) {
+      // Asked of the CLI that carries the skill, before a holding is made, so a refusal leaves nothing behind.
+      const ready = await cli(['start', 'spec', '--check'], project.path)
+      if (ready.code !== 0) throw new Error(ready.stderr.trim() || 'This realm is not set up. Press Set up beside it in Realms.')
+    }
 
     let cwd = project.path
     let branch = ''

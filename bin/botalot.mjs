@@ -16,7 +16,7 @@ import { OPEN_STATUSES, allStates, isAlive, loadState } from "../cli/lib/runs.mj
 import { summary } from "../cli/lib/report.mjs";
 import { indexLine, setupRepo } from "../cli/lib/setup.mjs";
 import * as specRun from "../cli/lib/spec-run.mjs";
-import { startSpec } from "../cli/lib/spec-start.mjs";
+import { requireSetup, startSpec } from "../cli/lib/spec-start.mjs";
 import { checkSpec } from "../cli/lib/specs.mjs";
 import { approve, pick, syncLabels, syncTypes } from "../cli/lib/tickets.mjs";
 import { board, due } from "../cli/lib/board.mjs";
@@ -28,6 +28,7 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot start <workflow> <ticket>     Start a run for a ticket, e.g. botalot start implement 12
                 [--owner human|agent]   Override the ticket's owner label
   botalot start spec                    Write a spec with Claude, here in the terminal, from the idea to its tickets
+                [--check]               Only say whether this repo is set up for it
   botalot next [run]                    Carry on this repo's waiting run (after your step, or an answer)
   botalot status [--all] [--json]       Show open runs (or every run)
   botalot stop <run>                    End a run
@@ -98,7 +99,12 @@ const commands = {
   async start() {
     const [workflow, ticket] = rest;
     // The spec workflow starts from an idea, not a ticket, and is a conversation rather than a run.
-    if (workflow === "spec") process.exit(startSpec(topLevel(process.cwd())));
+    if (workflow === "spec") {
+      const repo = topLevel(process.cwd());
+      // The app opens Claude itself, so it only asks whether a spec may start here.
+      if (flags.has("--check")) return requireSetup(repo);
+      process.exit(startSpec(repo));
+    }
     if (!workflow || !/^\d+$/.test(ticket ?? "")) fail("Usage: botalot start <workflow> <ticket number>, or botalot start spec");
     const owner = option("--owner");
     if (owner && !["human", "agent"].includes(owner)) fail("--owner is human or agent.");
@@ -211,6 +217,8 @@ const commands = {
     const [step, change, area, ...title] = rest;
     if (!["create", "check", "retry", "approve", "file", "status"].includes(step) || !change || (step === "create" && !title.length)) fail("Usage: botalot spec create <change> <area> <title>, or botalot spec check|retry|approve|file|status <change>");
     const repo = topLevel(process.cwd());
+    const { problems } = checkContract(repo);
+    if (problems.length) fail(`This repo isn't set up, so it can't have a spec yet. Run \`botalot setup\`:\n${problems.map((p) => `- ${p}`).join("\n")}`);
     if (step === "create") return console.log(specRun.create(repo, change, area, title.join(" ")));
     if (step === "approve") return console.log(specRun.approve(repo, change, { design: flags.has("--design") }));
     if (step !== "check") return console.log(specRun[step](repo, change));

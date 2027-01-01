@@ -219,6 +219,31 @@ test("the hook puts approvals to the human, lets the other steps run, and leaves
   assert.deepEqual(JSON.parse(out.stdout).hookSpecificOutput, { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: 'Put the tickets for "add-freezer" on GitHub?' });
 });
 
+test("no spec starts until the repo is set up, its contract passes and it is merged", () => {
+  const w = specWorld();
+  const check = () => w.run("start", "spec", "--check");
+  assert.equal(check().status, 0);
+
+  const contract = readFileSync(join(w.repo, ".factory/contract.json"), "utf8");
+  w.git("rm", "-q", "-r", ".factory");
+  w.git("commit", "-q", "-m", "chore: no contract");
+  w.git("push", "-q");
+  assert.match(check().stderr, /^Set up this repo first\. In the app: Realms, then Set up\. In a terminal, in this repo: botalot setup\./);
+  assert.match(w.refused("start", "spec"), /Set up this repo first/);
+  assert.match(w.start().stderr, /isn't set up[\s\S]*contract\.json is missing/);
+  assert.ok(!existsSync(join(w.root, "site-worktrees")));
+
+  mkdirSync(join(w.repo, ".factory"));
+  w.write(".factory/contract.json", contract.replace('"node check.mjs"', ""));
+  assert.match(check().stderr, /setup isn't finished[\s\S]*commands\.verify/);
+  w.write(".factory/contract.json", contract);
+  assert.match(check().stderr, /isn't on origin\/main yet\. Commit it and merge it/);
+  w.git("add", "-A");
+  w.git("commit", "-q", "-m", "chore: contract");
+  w.git("push", "-q");
+  assert.equal(check().status, 0);
+});
+
 test("start spec opens Claude on the workflow, in a new branch and folder, and carries on in one it made", () => {
   const w = specWorld();
   const claude = join(w.root, "claude.mjs");

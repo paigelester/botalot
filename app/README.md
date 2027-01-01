@@ -29,7 +29,7 @@ Requires Node 20+, git, and `claude` (Claude Code) on PATH. Windows is the prima
   rename.
 - **Write a spec** in the same dialog summons a dragon that already knows its
   task: it asks for your idea and writes the spec with you, while botalot checks it,
-  asks for your approval and files the tickets. It
+  asks for your approval and files the tickets. The realm must be set up first. It
   gets a holding of its own, and botalot's skills come with the app.
 - **Issue trackers** are chosen per realm in the Realms dialog: GitHub issues
   (via the gh CLI; inferred automatically when origin is on github.com) or none.

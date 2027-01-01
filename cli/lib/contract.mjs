@@ -20,8 +20,12 @@ const OPENSPEC_PROBLEM = `"openspec" must be a folder inside the repo, such as "
 export function readContract(repo) {
   const path = join(repo, CONTRACT_FILE);
   if (!existsSync(path)) return { contract: null, problems: [`${CONTRACT_FILE} is missing. This repo has no contract with botalot.`] };
+  return parseContract(readFileSync(path, "utf8"));
+}
+
+function parseContract(text) {
   try {
-    return { contract: JSON.parse(readFileSync(path, "utf8")), problems: [] };
+    return { contract: JSON.parse(text), problems: [] };
   } catch (err) {
     return { contract: null, problems: [`${CONTRACT_FILE} is not valid JSON: ${err.message}`] };
   }
@@ -101,7 +105,13 @@ export function unmetNeeds(contract, workflowName) {
 
 /** The whole check: read, shape, then each workflow's needs (one workflow, or all the repo turns on). */
 export function checkContract(repo, workflowName) {
-  const { contract, problems } = readContract(repo);
+  return check(readContract(repo), workflowName);
+}
+
+/** The same whole check on a contract's text, for one that isn't on disk, such as the one on another branch. */
+export const checkContractText = (text) => check(parseContract(text));
+
+function check({ contract, problems }, workflowName) {
   if (!contract) return { contract, problems };
   problems.push(...contractProblems(contract));
   if (problems.length === 0) {

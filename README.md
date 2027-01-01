@@ -23,7 +23,7 @@ Claude Code and GitHub Issues only.
 - In the app: **Summon dragon**, then **Write a spec**.
 - In a terminal, inside the repo: `botalot start spec`. It makes a branch and a folder for the spec and opens Claude there.
 
-It asks what your idea is. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything.
+The repo has to be set up first (`botalot setup`), with its contract merged: a spec won't start without it. It asks what your idea is. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything.
 
 ```
 talk      you and Claude agree what it does
@@ -37,7 +37,7 @@ file      `botalot spec file`: your yes, then the tickets go on GitHub as they a
 
 Each command refuses to run unless the steps before it passed on the files as they are now, and ends by saying what comes next. Your two approvals are Claude Code's own yes or no questions, raised by the plugin's hook (`hooks/`), so Claude can't give them for you.
 
-Before the first spec in a repo, run `botalot types --fix` there. It creates the Spec and Design issue types on the repo's owner, which takes an admin of an organisation, or you for your own account. `botalot setup` does it too.
+`botalot setup` also creates the Spec and Design issue types on the repo's owner, which takes an admin of an organisation, or you for your own account. `botalot types --fix` does only that part.
 
 The spec stays in `openspec/changes/` until it is built. If the repo's `openspec` folder is somewhere else, set `openspec` in its contract.
 
@@ -140,7 +140,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    | `allow` | Optional. Extra shell commands an agent may run without asking. |
    | `mcp` | Optional. `true` lets agent steps load the machine's MCP servers. Off by default: they cost tokens on every step. |
    | `defaultBranch` | Optional. The branch work starts from and PRs target. |
-   | `openspec` | Optional. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. Default `openspec`, which a repo with no contract uses too. |
+   | `openspec` | Optional. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. Default `openspec`. |
 
 3. **Confirm the checks pass on a clean checkout**, then commit the contract:
 
