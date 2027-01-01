@@ -1,13 +1,13 @@
 ---
 name: write-spec
-description: Turn an idea into an approved OpenSpec change, then into tickets that match it word for word. Use when someone wants to spec a feature or change, or to make tickets from an existing change in `openspec/changes/`.
+description: Turn an idea into an approved OpenSpec spec, then file the ticket that adds it to the repo, and a design ticket if it needs one. Use when someone wants to spec a feature.
 ---
 
 # Write a spec
 
-You and the human turn an idea into a spec, and the spec into tickets. You end with the spec in `openspec/changes/<change>/` and its tickets on GitHub. The human approves each before you go on.
+You and the human turn an idea into a spec. You end with one ticket on GitHub that adds the spec to the repo, and a design ticket blocked by it when the spec needs screens designing. Make no tickets to build the feature: that is a later step, not part of this skill.
 
-The repo's own rules win over this skill: read its `CLAUDE.md` or `AGENTS.md`, and the `rules` in `openspec/config.yaml`. To make tickets from a change that is already written, start at step 3.
+Follow the repo's own rules on how a spec is worded: read its `CLAUDE.md` or `AGENTS.md`, and the `rules` in `openspec/config.yaml`. Where the spec goes and what the tickets look like are fixed by this skill. If the repo's rules say otherwise, tell the human before step 2 and ask which to follow.
 
 ## Steps
 
@@ -15,74 +15,82 @@ The repo's own rules win over this skill: read its `CLAUDE.md` or `AGENTS.md`, a
 
 If you were started without an idea, your first message is one short question: what do they want to spec? Look at nothing before they answer.
 
-Read the specs in `openspec/specs/` and the open changes that touch the same area. Then ask the human what you can't find out yourself, a few numbered questions at a time, each with the answer you recommend. Cover who it is for, what they do and see, what happens when there is nothing there or it goes wrong, and what is left out.
+Read the specs in `openspec/specs/` and `openspec/changes/` that touch the same area. If the area already has a spec in `openspec/specs/`, stop and tell the human: this skill only adds new specs so far.
+
+Then ask the human what you can't find out yourself, a few numbered questions at a time, each with the answer you recommend. Cover who it is for, what they do and see, what happens when there is nothing there or it goes wrong, and what is left out.
 
 If the repo has no `openspec/` folder, ask before you add one.
 
 Done when you could write every scenario without guessing.
 
-### 2. Write the change
+### 2. Write the spec
 
-In `openspec/changes/<change>/`, named for what it does (`add-freezer`):
+Write `openspec/specs/<area>/spec.md`, named for the area (`freezer`). Don't commit it: the ticket is what adds it to the repo.
 
-- `proposal.md`: Why, What Changes (with what is not in it), Capabilities, Impact, and Open Questions for anything only the human can settle.
-- `specs/<area>/spec.md`: the requirements and scenarios.
+```markdown
+# <Area>
+
+## Purpose
+<The problem it solves, for whom.>
+
+## Requirements
+
+### Requirement: <title>
+The user SHALL <what they can do or see>.
+
+#### Scenario: <title>
+- **WHEN** <what the user does>
+- **THEN** <what they see>
+```
 
 Write behaviour the user can see. How it is built stays out.
 
-Then tell the human where the files are, ask "Ready for me to check this?", and wait. If they want changes, make them and ask again.
+Then tell the human where the file is, ask "Ready for me to check this?", and wait. If they want changes, make them and ask again.
 
-Done when both files are written and the human has said yes.
+Done when the file is written and the human has said yes.
 
 ### 3. Check the spec
 
-1. Run `openspec validate` the way the repo says to, or `npx @fission-ai/openspec@2.4.2 validate <change> --strict`. Fix what it reports.
-2. Run the **fresh look** below on the change folder.
+1. Run `npx @fission-ai/openspec@2.4.2 validate <area> --type spec --strict`, with the version the repo names if it names one. Fix what it reports.
+2. Run the **fresh look** below on the spec.
 
 Done when both pass.
 
 ### 4. Get the spec approved
 
-Show the human the scenarios that settle something they haven't talked about, then any open questions, each with your recommended answer. Write their answers into the spec, take the settled questions out of the proposal, and repeat step 3 on what changed.
+Show the human the scenarios that settle something they haven't talked about, then any open questions, each with your recommended answer. Write their answers into the spec, and repeat step 3 on what changed.
 
-Done when no question is open and the human has approved the spec.
+Then ask whether its screens need designing or changing, with your recommended answer.
 
-### 5. Draft the tickets
+Done when no question is open, the human has approved the spec, and you know whether it needs design.
 
-Write one `.md` file per ticket in an empty folder outside the repo. Size them, and split big work into a parent and children, by steps 2 and 3 of botalot's `create-tickets` skill. Every ticket has:
+### 5. Write the tickets
 
-- a `# ` title
-- `**Spec:** openspec/changes/<change>`
-- the fields its type needs, in the repo's own ticket format if it has one, otherwise `create-tickets`'s
-- `## Acceptance criteria`, holding only lines from the spec, word for word:
+`botalot` below is `node "${CLAUDE_SKILL_DIR}/../../bin/botalot.mjs"`, or `npx botalot` if that file isn't there. Use an empty folder outside the repo.
 
-```markdown
-- [ ] **<scenario title>**: WHEN <step> THEN <step>
-- [ ] **Removed**: <title of a requirement the change removes>
-```
+1. Run `botalot spec-tickets <area> <folder>`, with `--design` if the spec needs design. It writes `spec.md`, and `design.md` with `--design`, in the one format these tickets have. Don't edit them: to change the spec's words, change the spec, go back to step 3, and write the tickets again in a new folder.
+2. Run `botalot check-tickets <area> <folder>`.
 
-Each scenario goes in exactly one ticket. A parent has `## Children` and no criteria. Work with no scenario of its own, such as storage, belongs to the first ticket that needs it.
+Done when the check passes.
 
-Done when every scenario is in a ticket.
+### 6. Get the tickets approved, then file them
 
-### 6. Check the tickets
+Show the human each ticket's title and ask whether to file them. File only once they say yes.
 
-1. Run `node "${CLAUDE_SKILL_DIR}/../../bin/botalot.mjs" check-tickets <change> <folder>`, or `npx botalot check-tickets` if that file isn't there. Fix what it reports. If a criterion is missing from the spec and should be there, change the spec and go back to step 3.
-2. Run the **fresh look** on the change folder and the drafts.
+The first line of a draft is the ticket's title and the rest is its body.
 
-Done when both pass on the same drafts.
+1. File `spec.md` with the label `factory:refined`.
+2. If there is a `design.md`, put the spec ticket's number in place of `#<spec ticket>`, run `check-tickets` again, and file it with the label `factory:new`. It isn't `factory:refined`, because no workflow can do design yet.
 
-### 7. Get the tickets approved, then file them
+If the repo doesn't have those labels, file without them and say so.
 
-Show the human each ticket's title, what it delivers and what blocks it. Ask two things at once: whether to file them, and whether to commit the spec, since the tickets link to it. File only once they say yes to the tickets.
+Then tell the human the spec file in their folder is only a draft now that the ticket holds it, and ask whether to delete it. Left there, it gets in the way when the ticket's pull request is pulled.
 
-File them by step 6 of `create-tickets`, parents first, replacing draft file names with issue numbers. Nothing else in the text changes.
-
-Done when every draft is a ticket on GitHub and the human has the list of links.
+Done when the tickets are on GitHub and the human has their links.
 
 ## Fresh look
 
-You wrote the text, so you can't judge whether it is clear. Start a separate agent that can only read. Give it the path `${CLAUDE_SKILL_DIR}/fresh-look.md` and the paths to check, and nothing about the conversation.
+You wrote the text, so you can't judge whether it is clear. Start a separate agent that can only read. Give it the path `${CLAUDE_SKILL_DIR}/fresh-look.md` and the path of the spec, and nothing about the conversation.
 
 Fix each finding, or tell the human why you left it. A finding that needs a decision goes to the human. Then run it again with a new agent. After three rounds, stop and show the human what is left.
 

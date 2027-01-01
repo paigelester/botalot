@@ -15,7 +15,7 @@ import { topLevel, worktreeTree } from "../cli/lib/git.mjs";
 import { OPEN_STATUSES, allStates, isAlive, loadState } from "../cli/lib/runs.mjs";
 import { summary } from "../cli/lib/report.mjs";
 import { indexLine, setupRepo } from "../cli/lib/setup.mjs";
-import { checkTickets } from "../cli/lib/specs.mjs";
+import { checkTickets, writeTickets } from "../cli/lib/specs.mjs";
 import { approve, pick, syncLabels } from "../cli/lib/tickets.mjs";
 import { board, due } from "../cli/lib/board.mjs";
 
@@ -36,7 +36,9 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot board [--json]                Show the tickets waiting on you: to approve, needing you, yours to build, in review
   botalot pick [ticket]                 Pick a refined ticket to work on: move it to selected (the oldest, with no number)
   botalot approve <ticket>              Approve a routed ticket: move it from selected to ready
-  botalot check-tickets <change> <dir>  Check a folder of draft tickets against an OpenSpec change, before filing them
+  botalot spec-tickets <area> <dir>     Write the ticket that adds openspec/specs/<area>/spec.md to the repo, as a draft
+                [--design]              Write the design ticket it blocks too
+  botalot check-tickets <area> <dir>    Check those drafts against the spec and the fixed ticket format, before filing them
   botalot due [--json]                  Show the runs that should be started, by each workflow's trigger
   botalot list                          Show the workflows, reviews and stacks the brain has
 
@@ -187,12 +189,19 @@ const commands = {
     console.log(approve(topLevel(process.cwd()), Number(rest[0])));
   },
 
+  async "spec-tickets"() {
+    const [area, dir] = rest;
+    if (!area || !dir) fail("Usage: botalot spec-tickets <area> <empty folder> [--design]");
+    const files = writeTickets(topLevel(process.cwd()), area, resolve(dir), { design: flags.has("--design") });
+    console.log(`Wrote ${files.join(" and ")} in ${resolve(dir)}. The first line of each is the ticket's title.`);
+  },
+
   async "check-tickets"() {
-    const [change, dir] = rest;
-    if (!change || !dir) fail("Usage: botalot check-tickets <change> <folder of draft tickets>");
-    const { problems, criteria, tickets } = checkTickets(topLevel(process.cwd()), change, resolve(dir));
-    if (problems.length) fail(`The draft tickets don't match the spec:\n${problems.map((p) => `- ${p}`).join("\n")}`);
-    console.log(`The ${tickets} draft ticket(s) match the spec: each of its ${criteria} criteria is in exactly one ticket, word for word, and nothing is added.`);
+    const [area, dir] = rest;
+    if (!area || !dir) fail("Usage: botalot check-tickets <area> <folder of draft tickets>");
+    const { problems, tickets } = checkTickets(topLevel(process.cwd()), area, resolve(dir));
+    if (problems.length) fail(`The draft tickets don't match the format:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+    console.log(`The ${tickets} draft ticket(s) have the fixed format, and the spec in them is word for word.`);
   },
 
   async due() {

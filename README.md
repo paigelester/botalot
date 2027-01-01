@@ -16,16 +16,15 @@ Claude Code and GitHub Issues only.
 
 `skills/` also holds skills that have no workflow yet and are followed by hand: `write-spec`, `create-tickets`, `merge-pr`, `notify`, `factory-labels`, `setup-factory`, `using-skills` and `clear-replies`.
 
-## From an idea to tickets
+## From an idea to a spec ticket
 
-`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in tickets that say what the spec says and nothing else.
+`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything.
 
 ```
-spec      you and Claude write an OpenSpec change in openspec/changes/; `openspec validate` checks its shape
+spec      you and Claude write openspec/specs/<area>/spec.md; `openspec validate` checks its shape
 clear     a fresh agent looks for anything vague, padded or repeated; you approve the spec
-tickets   drafted from the spec: each scenario is one acceptance criterion, word for word
-match     `botalot check-tickets`: every scenario in exactly one ticket, nothing added, no open questions
-clear     the same fresh look at the tickets; you approve them, then they go on GitHub
+tickets   `botalot spec-tickets` writes them in one fixed format, with the spec word for word
+match     `botalot check-tickets` refuses a ticket whose sections or words differ; you approve, then they go on GitHub
 ```
 
 ## How a run works
@@ -150,7 +149,8 @@ botalot skill <name> [--ticket <n>]   Try one step skill by itself, to test it. 
 botalot board [--json]                Show the tickets waiting on you
 botalot pick [ticket]                 Pick a refined ticket to work on: refined becomes selected
 botalot approve <ticket>              Approve a routed ticket: selected becomes ready
-botalot check-tickets <change> <dir>  Check a folder of draft tickets against an OpenSpec change, before filing them
+botalot spec-tickets <area> <dir>    Write the ticket that adds a spec to the repo, as a draft (--design: and its design ticket)
+botalot check-tickets <area> <dir>   Check those drafts against the spec and the fixed format, before filing them
 botalot due [--json]                  Show the runs that should be started
 botalot list                          Show the workflows, reviews and stacks botalot has
 ```
