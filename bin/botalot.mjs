@@ -4,6 +4,7 @@
 // The app runs this file with its own executable acting as Node. Everything started from here (agents, a repo's
 // checks) must not inherit that switch, or an Electron app among them would start as plain Node too.
 delete process.env.ELECTRON_RUN_AS_NODE;
+import { resolve } from "node:path";
 import { BRAIN_VERSION, runsDir } from "../cli/lib/paths.mjs";
 import { knowledgeFiles, readKnowledge, reviewNames, stackNames, workflowNames } from "../cli/lib/brain.mjs";
 import { CONTRACT_FILE, checkContract, readContract } from "../cli/lib/contract.mjs";
@@ -14,6 +15,7 @@ import { topLevel, worktreeTree } from "../cli/lib/git.mjs";
 import { OPEN_STATUSES, allStates, isAlive, loadState } from "../cli/lib/runs.mjs";
 import { summary } from "../cli/lib/report.mjs";
 import { indexLine, setupRepo } from "../cli/lib/setup.mjs";
+import { checkTickets } from "../cli/lib/specs.mjs";
 import { approve, pick, syncLabels } from "../cli/lib/tickets.mjs";
 import { board, due } from "../cli/lib/board.mjs";
 
@@ -34,6 +36,7 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot board [--json]                Show the tickets waiting on you: to approve, needing you, yours to build, in review
   botalot pick [ticket]                 Pick a refined ticket to work on: move it to selected (the oldest, with no number)
   botalot approve <ticket>              Approve a routed ticket: move it from selected to ready
+  botalot check-tickets <change> <dir>  Check a folder of draft tickets against an OpenSpec change, before filing them
   botalot due [--json]                  Show the runs that should be started, by each workflow's trigger
   botalot list                          Show the workflows, reviews and stacks the brain has
 
@@ -182,6 +185,14 @@ const commands = {
   async approve() {
     if (!/^\d+$/.test(rest[0] ?? "")) fail("Usage: botalot approve <ticket number>");
     console.log(approve(topLevel(process.cwd()), Number(rest[0])));
+  },
+
+  async "check-tickets"() {
+    const [change, dir] = rest;
+    if (!change || !dir) fail("Usage: botalot check-tickets <change> <folder of draft tickets>");
+    const { problems, criteria, tickets } = checkTickets(topLevel(process.cwd()), change, resolve(dir));
+    if (problems.length) fail(`The draft tickets don't match the spec:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+    console.log(`The ${tickets} draft ticket(s) match the spec: each of its ${criteria} criteria is in exactly one ticket, word for word, and nothing is added.`);
   },
 
   async due() {
