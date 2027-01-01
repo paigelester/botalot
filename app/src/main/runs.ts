@@ -108,7 +108,12 @@ export class RunsWatcher extends EventEmitter {
 function cliFor(mainRepo?: string): string {
   const own = mainRepo ? join(mainRepo, 'node_modules', 'botalot', 'bin', 'botalot.mjs') : ''
   if (own && existsSync(own)) return own
-  return app.isPackaged ? join(process.resourcesPath, 'cli', 'bin', 'botalot.mjs') : join(app.getAppPath(), '..', 'bin', 'botalot.mjs')
+  return join(bundledCli(), 'bin', 'botalot.mjs')
+}
+
+/** The folder of the CLI that ships with the app, which is also the plugin that carries its skills. */
+export function bundledCli(): string {
+  return app.isPackaged ? join(process.resourcesPath, 'cli') : join(app.getAppPath(), '..')
 }
 
 /**

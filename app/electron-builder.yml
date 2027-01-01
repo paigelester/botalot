@@ -19,6 +19,7 @@ extraResources:
     to: cli
     filter:
       - package.json
+      - .claude-plugin/**
       - bin/**
       - cli/**
       - workflows/**

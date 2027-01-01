@@ -9,7 +9,8 @@ import { addWorktree, currentBranch, gitInfo, listWorktrees } from './git'
 import { nameFor, randomName } from './names'
 import { isOpenRun, runDragonState, samePath, type RunView } from '@shared/runs'
 import { configDir } from './config'
-import { stopRun } from './runs'
+import { bundledCli, stopRun } from './runs'
+import { skillPrompt } from '@shared/skills'
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import type { HookEvent } from './hooks'
@@ -47,6 +48,11 @@ function plain(text: string): string {
 
 const PERMISSION_PATTERNS =
   /\b(allow|approve|permission|confirm|proceed|trust)\b[^\n]*\?|do you (want|trust|allow)|\(y\/n\)|\[y\/N\]|\[Y\/n\]|yes\/no|enter to select/i
+
+/** Only a dragon summoned for a skill loads botalot's skills; the rest keep what their realm gives them. */
+function pluginDirFor(session: Session): string | undefined {
+  return session.skill ? bundledCli() : undefined
+}
 
 export class SessionManager extends EventEmitter {
   private live = new Map<string, LiveSession>()
@@ -103,6 +109,7 @@ export class SessionManager extends EventEmitter {
       isWorktree: s.isWorktree,
       startedAt: s.startedAt,
       agentSessionId: s.claudeSessionId,
+      skill: s.skill,
       backgroundId: s.backgroundId,
       lastSeenAt: Date.now()
     }
@@ -134,6 +141,7 @@ export class SessionManager extends EventEmitter {
         stateSince: Date.now(),
         startedAt: r.startedAt,
         claudeSessionId: r.agentSessionId,
+        skill: r.skill,
         backgroundId: r.backgroundId,
         attention: folderExists ? (getProject(r.projectId) ? undefined : 'Its realm is gone; bury it') : 'Holding folder is gone',
         resumable: folderExists && !!getProject(r.projectId)
@@ -192,6 +200,7 @@ export class SessionManager extends EventEmitter {
     const def = AGENTS[agent]
     const binary = this.resolveBinary(agent)
     if (!binary) throw new Error(`${def.label} is not installed (no "${def.binary}" on PATH).`)
+    if (req.background && req.skill) throw new Error('A dragon summoned for a skill asks you questions, so it cannot run in the background.')
     if (req.background && !req.prompt?.trim()) throw new Error('A background dragon needs a first quest: there is no terminal to type it in.')
 
     let cwd = project.path
@@ -216,7 +225,7 @@ export class SessionManager extends EventEmitter {
 
     const id = randomUUID()
     const name = req.name?.trim() || this.randomName()
-    const prompt = req.prompt?.trim() || undefined
+    const prompt = req.skill ? skillPrompt(req.skill) : req.prompt?.trim() || undefined
     const session: Session = {
       id,
       name,
@@ -228,6 +237,7 @@ export class SessionManager extends EventEmitter {
       state: prompt ? 'working' : 'idle',
       stateSince: Date.now(),
       attention: baseNote,
+      skill: req.skill,
       startedAt: Date.now()
     }
     // A resumed session is already known by its agent id, so hooks and a later wake find it.
@@ -249,7 +259,8 @@ export class SessionManager extends EventEmitter {
       this.publish(l)
       return { ...session }
     }
-    const args = req.resume ? def.resumeArgs({ agentSessionId: req.resume, hookSettingsPath: this.hookSettingsPath }) : def.args({ prompt, hookSettingsPath: this.hookSettingsPath })
+    const common = { hookSettingsPath: this.hookSettingsPath, pluginDir: pluginDirFor(session) }
+    const args = req.resume ? def.resumeArgs({ ...common, agentSessionId: req.resume }) : def.args({ ...common, prompt })
     this.launch(l, binary, args)
     return { ...session }
   }
@@ -280,7 +291,7 @@ export class SessionManager extends EventEmitter {
     l.scrollback = ''
     l.lastHookAt = 0
 
-    const args = def.resumeArgs({ agentSessionId: s.claudeSessionId, hookSettingsPath: this.hookSettingsPath })
+    const args = def.resumeArgs({ agentSessionId: s.claudeSessionId, hookSettingsPath: this.hookSettingsPath, pluginDir: pluginDirFor(s) })
     this.launch(l, binary, args)
     return { ...s }
   }

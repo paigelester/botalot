@@ -2,6 +2,7 @@
 import type { Quota } from './quota.ts'
 import type { RunView } from './runs.ts'
 import type { Board } from './board.ts'
+import type { DragonSkill } from './skills.ts'
 
 /** dormant = recorded from an earlier run, not running now; wake it to resume the agent's session. */
 export type SessionState = 'working' | 'waiting' | 'idle' | 'dead' | 'dormant'
@@ -80,6 +81,8 @@ export interface Session {
   lastEvent?: string
   /** The agent's own session id (from the SessionStart hook). Needed to resume. */
   claudeSessionId?: string
+  /** The botalot skill the dragon was summoned for. It is woken with the skill loaded again. */
+  skill?: DragonSkill
   /** True when the dragon can be woken: dormant or dead, with its folder still on disk. */
   resumable?: boolean
   /**
@@ -145,6 +148,8 @@ export interface SpawnRequest {
   agent?: AgentKind
   target: SpawnTarget
   prompt?: string
+  /** Start on one of botalot's skills instead of a prompt. Not for background dragons. */
+  skill?: DragonSkill
   name?: string
   /** Run as a background session (`claude --bg`) that keeps going after the app quits. Needs a prompt. */
   background?: boolean

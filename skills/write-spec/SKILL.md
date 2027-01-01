@@ -13,6 +13,8 @@ The repo's own rules win over this skill: read its `CLAUDE.md` or `AGENTS.md`, a
 
 ### 1. Agree what it does
 
+If you were started without an idea, your first message is one short question: what do they want to spec? Look at nothing before they answer.
+
 Read the specs in `openspec/specs/` and the open changes that touch the same area. Then ask the human what you can't find out yourself, a few numbered questions at a time, each with the answer you recommend. Cover who it is for, what they do and see, what happens when there is nothing there or it goes wrong, and what is left out.
 
 If the repo has no `openspec/` folder, ask before you add one.
@@ -28,7 +30,9 @@ In `openspec/changes/<change>/`, named for what it does (`add-freezer`):
 
 Write behaviour the user can see. How it is built stays out.
 
-Done when both files are written.
+Then tell the human where the files are, ask "Ready for me to check this?", and wait. If they want changes, make them and ask again.
+
+Done when both files are written and the human has said yes.
 
 ### 3. Check the spec
 
@@ -63,7 +67,7 @@ Done when every scenario is in a ticket.
 
 ### 6. Check the tickets
 
-1. Run `botalot check-tickets <change> <folder>` (`npx botalot` where it is a dev dependency). Fix what it reports. If a criterion is missing from the spec and should be there, change the spec and go back to step 3.
+1. Run `node "${CLAUDE_SKILL_DIR}/../../bin/botalot.mjs" check-tickets <change> <folder>`, or `npx botalot check-tickets` if that file isn't there. Fix what it reports. If a criterion is missing from the spec and should be there, change the spec and go back to step 3.
 2. Run the **fresh look** on the change folder and the drafts.
 
 Done when both pass on the same drafts.
@@ -78,7 +82,7 @@ Done when every draft is a ticket on GitHub and the human has the list of links.
 
 ## Fresh look
 
-You wrote the text, so you can't judge whether it is clear. Start a separate agent that can only read. Give it the path to [fresh-look.md](fresh-look.md) in this skill's folder and the paths to check, and nothing about the conversation.
+You wrote the text, so you can't judge whether it is clear. Start a separate agent that can only read. Give it the path `${CLAUDE_SKILL_DIR}/fresh-look.md` and the paths to check, and nothing about the conversation.
 
 Fix each finding, or tell the human why you left it. A finding that needs a decision goes to the human. Then run it again with a new agent. After three rounds, stop and show the human what is left.
 

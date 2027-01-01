@@ -48,9 +48,9 @@ export interface AgentDef {
   /** Environment variable that overrides the binary (demo mode and tests). */
   override: string
   /** Build the argv for a new interactive session. */
-  args(opts: { prompt?: string; hookSettingsPath: string }): string[]
+  args(opts: { prompt?: string; hookSettingsPath: string; pluginDir?: string }): string[]
   /** Argv to resume an earlier session. agentSessionId is the agent's own id when known. */
-  resumeArgs(opts: { agentSessionId?: string; hookSettingsPath: string }): string[]
+  resumeArgs(opts: { agentSessionId?: string; hookSettingsPath: string; pluginDir?: string }): string[]
 }
 
 export const AGENTS: Record<AgentKind, AgentDef> = {
@@ -59,14 +59,21 @@ export const AGENTS: Record<AgentKind, AgentDef> = {
     label: 'Claude Code',
     binary: 'claude',
     override: 'DRAGON_CLAUDE_BIN',
-    args: ({ prompt, hookSettingsPath }) => {
-      const a = ['--settings', hookSettingsPath]
+    args: ({ prompt, hookSettingsPath, pluginDir }) => {
+      const a = claudeBaseArgs(hookSettingsPath, pluginDir)
       if (prompt) a.push(prompt)
       return a
     },
-    resumeArgs: ({ agentSessionId, hookSettingsPath }) =>
-      agentSessionId ? ['--settings', hookSettingsPath, '--resume', agentSessionId] : ['--settings', hookSettingsPath, '--continue']
+    resumeArgs: ({ agentSessionId, hookSettingsPath, pluginDir }) => {
+      const a = claudeBaseArgs(hookSettingsPath, pluginDir)
+      return agentSessionId ? [...a, '--resume', agentSessionId] : [...a, '--continue']
+    }
   }
+}
+
+/** The arguments every dragon starts with, new or resumed. */
+function claudeBaseArgs(hookSettingsPath: string, pluginDir?: string): string[] {
+  return [...(pluginDir ? ['--plugin-dir', pluginDir] : []), '--settings', hookSettingsPath]
 }
 
 /** Claude's hook settings file, with the event name passed as an argument so payloads are self-describing. */

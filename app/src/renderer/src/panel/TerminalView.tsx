@@ -61,15 +61,18 @@ export function TerminalView({ sessionId, alive }: Props) {
       }
     }
 
+    // Output sent before the scrollback arrives is already in it, so writing it live too would show it twice.
+    let replayed = false
     void api.sessions.scrollback(sessionId).then((data) => {
       if (disposed) return
+      replayed = true
       if (data) term.write(data)
       doFit()
       term.focus()
     })
 
     const offData = api.sessions.onData((id, data) => {
-      if (id === sessionId) term.write(data)
+      if (id === sessionId && replayed) term.write(data)
     })
     const onInput = term.onData((data) => api.sessions.write(sessionId, data))
     const ro = new ResizeObserver(() => doFit())

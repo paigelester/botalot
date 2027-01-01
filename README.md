@@ -18,7 +18,7 @@ Claude Code and GitHub Issues only.
 
 ## From an idea to tickets
 
-`write-spec` is a session you have with Claude, not a run. It ends in tickets that say what the spec says and nothing else.
+`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in tickets that say what the spec says and nothing else.
 
 ```
 spec      you and Claude write an OpenSpec change in openspec/changes/; `openspec validate` checks its shape
