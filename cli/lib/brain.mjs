@@ -17,6 +17,12 @@ export const LABELS = [
   ["factory:blocked", "b60205", "Waiting on another ticket"],
 ];
 
+/** The GitHub issue types the spec workflow gives its tickets, as name, colour and description. */
+export const ISSUE_TYPES = [
+  ["Spec", "purple", "Adds a spec to the repository"],
+  ["Design", "pink", "Designs the screens for a spec"],
+];
+
 /** Labels from before the cut to 10. `botalot labels --prune` removes them; nothing else touches them. */
 export const RETIRED_LABELS = [
   "factory:refining",

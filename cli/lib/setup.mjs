@@ -5,7 +5,7 @@ import { stackNames } from "./brain.mjs";
 import { CONTRACT_FILE, checkContract } from "./contract.mjs";
 import { writeKnowledgeIndex } from "./knowledge.mjs";
 import { BRAIN_VERSION } from "./paths.mjs";
-import { syncLabels } from "./tickets.mjs";
+import { syncLabels, syncTypes } from "./tickets.mjs";
 
 const SCHEMA = "https://raw.githubusercontent.com/paigelester/botalot/main/schemas/contract.schema.json";
 
@@ -69,7 +69,7 @@ export function indexLine({ status, file, why }) {
 
 /**
  * Set a repo up: write a contract when it has none (an existing one is never overwritten), check it,
- * write the knowledge index into its agent instructions, and create the factory's labels on GitHub. Returns the lines to print and whether the repo is ready.
+ * write the knowledge index into its agent instructions, and create the factory's labels and issue types on GitHub. Returns the lines to print and whether the repo is ready.
  */
 export function setupRepo(repo, { labels = true } = {}) {
   const lines = [];
@@ -98,6 +98,16 @@ export function setupRepo(repo, { labels = true } = {}) {
     } catch (err) {
       ok = false;
       lines.push(`Could not set the labels on GitHub: ${err.message.split("\n")[0]}`, "Sign in with `gh auth login` and check the repo has Issues turned on, then run `botalot labels --fix`.");
+    }
+  }
+
+  if (labels && ok) {
+    // Only the spec workflow needs them, so a repo is ready without them.
+    try {
+      const { set } = syncTypes(repo, { fix: true });
+      lines.push(set.length ? `Issue types created on GitHub: ${set.join(", ")}.` : "The Spec and Design issue types are already on GitHub.");
+    } catch (err) {
+      lines.push(`The issue types are not set up, so specs can't be filed yet. ${err.message}`, "Then run `botalot types --fix`.");
     }
   }
 

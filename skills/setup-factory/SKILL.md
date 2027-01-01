@@ -11,7 +11,7 @@ Run every `botalot` command from the repo being set up (`npx botalot` when it is
 
 ## Steps
 
-1. **Run setup.** Run `botalot setup`. It writes a first `.factory/contract.json` from the repo's own scripts if there is none, checks it, and creates the labels. Done when you have its output.
+1. **Run setup.** Run `botalot setup`. It writes a first `.factory/contract.json` from the repo's own scripts if there is none, checks it, and creates the labels and the Spec and Design issue types. If it could not create the types, give the human the command it printed: everything but filing specs works without them. Done when you have its output.
 2. **Correct the contract.** Setup's draft is a start, not the answer. Check each field against the repo itself, never from guesses:
    - `botalot`: the installed version (`botalot --help` prints it).
    - `stacks`: the stacks the repo uses, from the names `botalot list` prints.

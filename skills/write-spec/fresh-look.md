@@ -2,7 +2,7 @@
 
 You check a spec and its short proposal. You didn't write them and haven't heard the conversation behind it. That is the point: if you have to guess, so will whoever builds it. Change no files.
 
-Read every file in the change folder you were given, and the specs in the `specs/` folder two levels up that touch the same things.
+Read every file in the change folder you were given, and the specs of what is built that touch the same things.
 
 ## What to report
 
@@ -16,6 +16,4 @@ Report only what would change what gets built, or what a reader could skip. Styl
 
 ## Answer
 
-`Clear`, on its own, when there is nothing to report. Otherwise one line each:
-
-`<file> · <kind> · "<the words>" · <what is wrong> · <the words to use instead, or the question to ask the human>`
+One finding for each, with the words it is about and either the words to use instead or the question to ask the human. No findings when there is nothing to report.

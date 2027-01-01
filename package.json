@@ -12,6 +12,7 @@
     ".claude-plugin",
     "bin",
     "cli",
+    "hooks",
     "workflows",
     "skills",
     "knowledge",

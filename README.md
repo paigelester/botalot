@@ -18,14 +18,28 @@ Claude Code and GitHub Issues only.
 
 ## From an idea to a spec ticket
 
-`write-spec` is a session you have with Claude, not a run. In the app: **Summon dragon**, then **Write a spec**. It asks what your idea is, and the realm needs nothing installed. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything. The spec stays in `openspec/changes/` until it is built. If the repo's `openspec` folder is somewhere else, set `openspec` in its contract.
+`write-spec` is a session you have with Claude, and Botalot runs its order. Start it either way, for the same steps, checks and approvals:
+
+- In the app: **Summon dragon**, then **Write a spec**.
+- In a terminal, inside the repo: `botalot start spec`. It makes a branch and a folder for the spec and opens Claude there.
+
+It asks what your idea is. It ends in one ticket that adds the spec to the repo, and a design ticket blocked by it if the spec needs screens designing. It makes no tickets to build anything.
 
 ```
-spec      you and Claude write a change in openspec/changes/: a short proposal and the spec; `botalot check-spec` checks its shape
-clear     a fresh agent looks for anything vague, padded or repeated; you approve the spec
-tickets   `botalot spec-tickets` writes them in one fixed format, with the proposal and spec word for word
-match     `botalot check-tickets` refuses a ticket whose sections or words differ; you approve, then they go on GitHub
+talk      you and Claude agree what it does
+create    `botalot spec create` makes openspec/changes/<change>/: a proposal and a spec with fixed sections
+write     Claude fills them in, and you say when they are ready to check
+check     `botalot spec check`: OpenSpec's format check, then a fresh Claude looks for anything vague, padded,
+          repeated or missing. A fail goes back to write. After three it stops and asks you
+approve   `botalot spec approve`: your yes, then the tickets are written from the files and checked
+file      `botalot spec file`: your yes, then the tickets go on GitHub as they are, typed Spec and Design
 ```
+
+Each command refuses to run unless the steps before it passed on the files as they are now, and ends by saying what comes next. Your two approvals are Claude Code's own yes or no questions, raised by the plugin's hook (`hooks/`), so Claude can't give them for you.
+
+Before the first spec in a repo, run `botalot types --fix` there. It creates the Spec and Design issue types on the repo's owner, which takes an admin of an organisation, or you for your own account. `botalot setup` does it too.
+
+The spec stays in `openspec/changes/` until it is built. If the repo's `openspec` folder is somewhere else, set `openspec` in its contract.
 
 ## How a run works
 
@@ -96,7 +110,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    npx botalot setup
    ```
 
-   It writes a first contract, `.factory/contract.json`, from what the repo already says about itself (its `package.json` scripts and dependencies), checks it, and creates the factory's labels on GitHub. It never overwrites a contract that is there. Read what it wrote and correct it: a workflow refuses to start unless the contract meets its needs.
+   It writes a first contract, `.factory/contract.json`, from what the repo already says about itself (its `package.json` scripts and dependencies), checks it, and creates the factory's labels on GitHub, and the Spec and Design issue types. It never overwrites a contract that is there. Read what it wrote and correct it: a workflow refuses to start unless the contract meets its needs.
 
    ```json
    {
@@ -137,9 +151,10 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
 ## Commands
 
 ```
-botalot setup [--no-labels]           Set this repo up: write its contract if it has none, and its labels
+botalot setup [--no-labels]           Set this repo up: write its contract if it has none, its labels and issue types
 botalot check [workflow]              Check this repo's contract
 botalot start <workflow> <ticket>     Start a run for a ticket
+botalot start spec                    Write a spec with Claude in the terminal, from the idea to its tickets
 botalot next [run]                    Carry on this repo's waiting run
 botalot status [--all] [--json]       Show open runs (or every run)
 botalot stop <run>                    End a run
@@ -150,9 +165,10 @@ botalot skill <name> [--ticket <n>]   Try one step skill by itself, to test it. 
 botalot board [--json]                Show the tickets waiting on you
 botalot pick [ticket]                 Pick a refined ticket to work on: refined becomes selected
 botalot approve <ticket>              Approve a routed ticket: selected becomes ready
-botalot check-spec <change>           Run OpenSpec's format check on a change in openspec/changes/
-botalot spec-tickets <change> <dir>   Write the ticket that adds a spec to the repo, as a draft (--design: and its design ticket)
-botalot check-tickets <change> <dir>  Check those drafts against the spec and the fixed format, before filing them
+botalot spec create <change> <area> <title>   Start a spec: create its proposal and spec files
+botalot spec check|retry|approve|file|status <change>   The steps after that, in the order above
+botalot check-spec <change>           Run only OpenSpec's format check on a change in openspec/changes/
+botalot types [--fix]                 Compare GitHub's issue types with the ones specs need
 botalot due [--json]                  Show the runs that should be started
 botalot list                          Show the workflows, reviews and stacks botalot has
 ```

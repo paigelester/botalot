@@ -67,6 +67,30 @@ if (area === "issue" && action === "view") {
   state.prs.push(pr);
   save();
   console.log(pr.url);
+} else if (area === "api" && action === "repos/{owner}/{repo}/issue-types") {
+  console.log(JSON.stringify((state.types ?? []).map((name) => ({ name }))));
+} else if (area === "api" && action === "repos/{owner}/{repo}") {
+  console.log(JSON.stringify({ owner: state.owner ?? { login: "paige", type: "User" } }));
+} else if (area === "api" && action === "user") {
+  console.log(JSON.stringify({ login: "paige" }));
+} else if (area === "api" && /^(user|orgs\/[^/]+)\/issue-types$/.test(action)) {
+  if (state.refuseTypes) {
+    console.error("gh: Not Found (HTTP 404)");
+    process.exit(1);
+  }
+  (state.types ??= []).push(JSON.parse(readFileSync(0, "utf8")).name);
+  state.typesMadeOn = action;
+  save();
+} else if (area === "api" && action === "repos/{owner}/{repo}/issues") {
+  const input = JSON.parse(readFileSync(0, "utf8"));
+  if (state.refuseIssue === input.type) {
+    console.error("gh: Server Error (HTTP 502)");
+    process.exit(1);
+  }
+  const number = Math.max(0, ...Object.keys(state.issues).map(Number)) + 1;
+  state.issues[number] = { number, ...input };
+  save();
+  console.log(JSON.stringify({ number, html_url: `https://example.test/issues/${number}`, type: { name: input.type } }));
 } else if (area === "label" && action === "list") {
   console.log(JSON.stringify(state.labels));
 } else if (area === "label" && action === "create") {

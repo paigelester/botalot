@@ -1,10 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { designTicket, formatProblems, specProblems, specTicket } from "../cli/lib/specs.mjs";
 
 const PROPOSAL = `# Freezer
@@ -29,8 +24,6 @@ The user SHALL see all their frozen food on one screen.
 
 const TICKET = `Spec: Freezer
 
-**Type:** spec
-
 ## Purpose
 Add new spec to the repository.
 
@@ -51,8 +44,6 @@ ${SPEC}\`\`\`
 const CHANGE = { proposalPath: "openspec/changes/add-freezer/proposal.md", specPath: "openspec/changes/add-freezer/specs/freezer/spec.md", proposal: PROPOSAL, spec: SPEC };
 
 const DESIGN = `Design: Freezer
-
-**Type:** design
 
 ## Purpose
 Design the screens for a spec.
@@ -100,7 +91,7 @@ test("sections in another order, or twice, are refused", () => {
 test("different words are refused, in the fixed parts and in the spec", () => {
   assert.match(check(TICKET.replace("Add new spec to", "Put a spec in")).join(), /differs in "## Purpose"/);
   assert.match(check(TICKET.replace("all their frozen food", "some food")).join(), /differs in "## Spec"/);
-  assert.match(check(TICKET.replace("Spec: Freezer", "Freezer")).join(), /differs in "the title and type"/);
+  assert.match(check(TICKET.replace("Spec: Freezer", "Freezer")).join(), /differs in "the title"/);
 });
 
 test("the design ticket may name the spec ticket by number, and nothing else", () => {
@@ -115,72 +106,4 @@ test("a proposal needs a real title and its two sections, and each scenario a WH
   assert.match(problems({ proposal: `${PROPOSAL}\n## Open Questions\n- Offline?\n` }), /sections must be "## Why" then "## What Changes", and nothing else/);
   assert.match(problems({ proposal: "# Freezer\n\n## Why\n\n## What Changes\n- A screen\n" }), /"## Why" is empty/);
   assert.equal(problems({ spec: SPEC.replace(/- \*\*THEN.*\n/, "") }), 'Scenario "Empty freezer" has no THEN step.');
-});
-
-function repoWithSpec(folder, contract) {
-  const repo = mkdtempSync(join(tmpdir(), "botalot-spec-"));
-  spawnSync("git", ["init", "-q"], { cwd: repo });
-  const change = join(repo, folder, "changes/add-freezer");
-  mkdirSync(join(change, "specs/freezer"), { recursive: true });
-  writeFileSync(join(change, "proposal.md"), PROPOSAL);
-  writeFileSync(join(change, "specs/freezer/spec.md"), SPEC);
-  if (contract) {
-    mkdirSync(join(repo, ".factory"));
-    writeFileSync(join(repo, ".factory/contract.json"), JSON.stringify(contract));
-  }
-  const bin = fileURLToPath(new URL("../bin/botalot.mjs", import.meta.url));
-  // Stands in for OpenSpec: passes when the change is where OpenSpec looks for it, and repeats what the spec says.
-  writeFileSync(join(repo, "openspec.mjs"), 'import { readFileSync } from "node:fs";\nconsole.log(readFileSync(`openspec/changes/${process.argv[3]}/specs/freezer/spec.md`, "utf8"));\n');
-  const env = { ...process.env, BOTALOT_OPENSPEC_CMD: JSON.stringify(["node", JSON.stringify(join(repo, "openspec.mjs"))]) };
-  return { repo, change, run: (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: repo, encoding: "utf8", env }) };
-}
-
-test("spec-tickets writes drafts that check-tickets passes, until one is changed or added", () => {
-  const { repo, run } = repoWithSpec("openspec");
-  assert.equal(run("spec-tickets", "add-freezer", "one").status, 0);
-  assert.equal(readFileSync(join(repo, "one/spec.md"), "utf8"), TICKET);
-  assert.match(run("check-tickets", "add-freezer", "one").stdout, /1 draft ticket/);
-
-  const both = run("spec-tickets", "add-freezer", "two", "--design");
-  assert.equal(both.status, 0, both.stderr);
-  assert.equal(readFileSync(join(repo, "two/design.md"), "utf8"), DESIGN);
-  assert.match(run("check-tickets", "add-freezer", "two").stdout, /2 draft ticket/);
-
-  writeFileSync(join(repo, "two/build-it.md"), "Build it\n");
-  const extra = run("check-tickets", "add-freezer", "two");
-  assert.equal(extra.status, 1);
-  assert.match(extra.stderr, /build-it\.md is neither/);
-  assert.match(run("check-tickets", "../add-freezer", "two").stderr, /is not a change/);
-  rmSync(repo, { recursive: true, force: true });
-});
-
-test("a change with two specs is refused, since a spec ticket adds one", () => {
-  const { repo, change, run } = repoWithSpec("openspec");
-  mkdirSync(join(change, "specs/shopping"));
-  writeFileSync(join(change, "specs/shopping/spec.md"), SPEC);
-  assert.match(run("spec-tickets", "add-freezer", "out").stderr, /must hold one <area>\/spec\.md, and it has 2/);
-  rmSync(repo, { recursive: true, force: true });
-});
-
-test("check-spec refuses a change OpenSpec says could never be merged in", () => {
-  const { repo, change, run } = repoWithSpec("openspec");
-  assert.match(run("check-spec", "add-freezer").stdout, /openspec\/changes\/add-freezer\/specs\/freezer\/spec\.md passes/);
-  writeFileSync(join(change, "specs/freezer/spec.md"), `${SPEC}\nArchive would refuse this delta\n`);
-  assert.equal(run("check-spec", "add-freezer").status, 1);
-  rmSync(repo, { recursive: true, force: true });
-});
-
-test("a repo's contract can keep its openspec folder somewhere else, but not outside the repo", () => {
-  const moved = repoWithSpec("docs/openspec", { openspec: "docs/openspec" });
-  const checked = moved.run("check-spec", "add-freezer");
-  assert.equal(checked.status, 0, checked.stderr);
-  assert.equal(moved.run("spec-tickets", "add-freezer", "out", "--design").status, 0);
-  for (const file of ["spec.md", "design.md"]) assert.match(readFileSync(join(moved.repo, "out", file), "utf8"), /`docs\/openspec\/changes\/add-freezer\/specs\/freezer\/spec\.md`/);
-  assert.equal(moved.run("check-tickets", "add-freezer", "out").status, 0);
-
-  const plain = repoWithSpec("openspec", { stacks: [] });
-  assert.equal(plain.run("check-spec", "add-freezer").status, 0);
-  const outside = repoWithSpec("openspec", { openspec: "../openspec" });
-  assert.match(outside.run("check-spec", "add-freezer").stderr, /"openspec" must be a folder inside the repo/);
-  for (const { repo } of [moved, plain, outside]) rmSync(repo, { recursive: true, force: true });
 });

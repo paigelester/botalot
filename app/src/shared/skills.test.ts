@@ -16,4 +16,6 @@ test('the packaged app carries the plugin manifest beside the skills', () => {
   const config = readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8')
   assert.match(config, /- \.claude-plugin\/\*\*/)
   assert.match(config, /- skills\/\*\*/)
+  // The hook that puts approvals to the human.
+  assert.match(config, /- hooks\/\*\*\n\s+- workflows/)
 })

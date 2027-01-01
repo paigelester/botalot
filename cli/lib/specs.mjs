@@ -14,6 +14,27 @@ const lines = (text) => text.replace(/\r\n/g, "\n").trim().split("\n").map((l) =
 /** The sections a proposal has, and no others, so every spec ticket reads the same. */
 const PROPOSAL_SECTIONS = ["## Why", "## What Changes"];
 
+const BLANKS = ["<The problem it solves, and for whom>", "<What the user gets>", "<What they can do or see>", "<what they can do or see>", "<What happens>", "<what the user does>", "<what they see>"];
+
+const PROPOSAL_TEMPLATE = (title) => `# ${title}
+
+## Why
+<The problem it solves, and for whom>
+
+## What Changes
+- <What the user gets>
+`;
+
+const SPEC_TEMPLATE = `## ADDED Requirements
+
+### Requirement: <What they can do or see>
+The user SHALL <what they can do or see>.
+
+#### Scenario: <What happens>
+- **WHEN** <what the user does>
+- **THEN** <what they see>
+`;
+
 /** The proposal's `# ` title, which names both tickets. */
 function titleOf(proposal) {
   return lines(proposal)[0].match(/^#\s+(.+)$/)?.[1] ?? null;
@@ -43,6 +64,8 @@ export function specProblems({ proposal, spec }) {
     if (scenario && step) scenario.steps.add(step[1].toUpperCase());
   }
   finish();
+  const blanks = [...new Set(`${proposal}\n${spec}`.match(/<[^<>\n]+>/g) ?? [])].filter((blank) => BLANKS.includes(blank));
+  for (const blank of blanks) problems.push(`${blank} still needs filling in.`);
   return problems;
 }
 
@@ -57,8 +80,6 @@ function fenced(file) {
 /** The ticket that adds a change's proposal and spec to the repo. Its first line is the ticket's title. */
 export function specTicket({ proposalPath, specPath, proposal, spec }) {
   return `Spec: ${titleOf(proposal)}
-
-**Type:** spec
 
 ## Purpose
 Add new spec to the repository.
@@ -80,8 +101,6 @@ ${fenced(spec)}
 export function designTicket({ specPath, proposal }) {
   return `Design: ${titleOf(proposal)}
 
-**Type:** design
-
 ## Purpose
 Design the screens for a spec.
 
@@ -100,7 +119,7 @@ ${SPEC_NUMBER} Spec: ${titleOf(proposal)}
 
 /** A ticket's parts in order: what comes before the first section, then each `## ` section outside a code fence. */
 function parts(text) {
-  const found = [{ name: "the title and type", body: [] }];
+  const found = [{ name: "the title", body: [] }];
   let fence = null;
   for (const line of lines(text)) {
     const mark = line.match(/^(`{3,})/)?.[1];
@@ -114,6 +133,12 @@ function parts(text) {
     found.at(-1).body.push(line);
   }
   return found.map(({ name, body }) => ({ name, body: body.join("\n").trim().split("\n") }));
+}
+
+/** A ticket's title, which is its first line, and its body, which is the rest. */
+export function splitTicket(text) {
+  const [title, ...body] = text.replace(/\r\n/g, "\n").split("\n");
+  return { title, body: body.join("\n").trim() };
 }
 
 /** Every way a draft differs from the fixed format. Only the spec ticket's number in "Blocked by" may be filled in. */
@@ -134,10 +159,28 @@ export function formatProblems(file, text, expected) {
   return problems;
 }
 
-/** Read a change from `<openspec folder>/changes/<change>/`: its proposal and its one spec. */
-function readChange(repo, change) {
+const isName = (v) => /^[a-z0-9][a-z0-9-]*$/.test(v);
+
+/** Create a change's two files with their fixed sections, for Claude to fill in. Never writes over one that is there. */
+export function createChange(repo, change, area, title) {
+  for (const [what, name] of [["change", change], ["area", area]]) if (!isName(name)) throw new Error(`"${name}" can't name the ${what}. Use lowercase words joined by dashes, such as ${what === "change" ? "add-freezer" : "freezer"}.`);
+  if (!title.trim() || /[\r\n]/.test(title) || /^proposal$/i.test(title.trim())) throw new Error("Give the feature's name as the title, such as Freezer. It names the tickets.");
   const dir = `${openspecFolder(repo)}/changes/${change}`;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(change)) throw new Error(`"${change}" is not a change. Give the name of a folder in ${openspecFolder(repo)}/changes/, such as add-freezer.`);
+  if (existsSync(join(repo, dir))) throw new Error(`${dir}/ already exists. To carry on with it, run: spec status ${change}`);
+  const proposalPath = `${dir}/proposal.md`;
+  const specPath = `${dir}/specs/${area}/spec.md`;
+  mkdirSync(join(repo, dir, "specs", area), { recursive: true });
+  writeFileSync(join(repo, proposalPath), PROPOSAL_TEMPLATE(title.trim()));
+  writeFileSync(join(repo, specPath), SPEC_TEMPLATE);
+  const built = `${openspecFolder(repo)}/specs/${area}/spec.md`;
+  const notes = existsSync(join(repo, built)) ? [`${built} already says what is built. Put a requirement you change under "## MODIFIED Requirements", with its whole new text and the same title, and one you take out under "## REMOVED Requirements", with a **Reason** and a **Migration** line.`] : [];
+  return { proposalPath, specPath, notes };
+}
+
+/** Read a change from `<openspec folder>/changes/<change>/`: its proposal and its one spec. */
+export function readChange(repo, change) {
+  const dir = `${openspecFolder(repo)}/changes/${change}`;
+  if (!isName(change)) throw new Error(`"${change}" is not a change. Give the name of a folder in ${openspecFolder(repo)}/changes/, such as add-freezer.`);
   const proposalPath = `${dir}/proposal.md`;
   if (!existsSync(join(repo, proposalPath))) throw new Error(`${proposalPath} is missing. Write it first, or change "openspec" in ${CONTRACT_FILE}.`);
   const specsDir = join(repo, dir, "specs");
@@ -146,7 +189,7 @@ function readChange(repo, change) {
   const specPath = `${dir}/specs/${areas[0]}/spec.md`;
   const files = { proposalPath, specPath, proposal: readFileSync(join(repo, proposalPath), "utf8"), spec: readFileSync(join(repo, specPath), "utf8") };
   const problems = specProblems(files);
-  if (problems.length) throw new Error(`The change isn't ready for a ticket:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+  if (problems.length) throw Object.assign(new Error(`The change isn't ready for a ticket:\n${problems.map((p) => `- ${p}`).join("\n")}`), { problems });
   return files;
 }
 
@@ -162,6 +205,7 @@ export async function checkSpec(repo, change) {
     const openspec = toolCommand("BOTALOT_OPENSPEC_CMD", "npx --yes @fission-ai/openspec@2.4.2").join(" ");
     const { code, output } = await runShell(`${openspec} validate ${change} --type change --strict --no-interactive`, { cwd: copy, env: { OPENSPEC_TELEMETRY: "0" } });
     // OpenSpec passes a change to a requirement that no built spec has, and only mentions that it could never be merged in.
+    if (code !== 0 && !/has issues/.test(output)) throw new Error(`OpenSpec's format check could not run:\n${output.trim()}`);
     return { ok: code === 0 && !output.includes("Archive would refuse"), path: specPath, output: output.trim() };
   } finally {
     rmSync(copy, { recursive: true, force: true });

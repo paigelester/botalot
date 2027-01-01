@@ -1,6 +1,6 @@
 // GitHub Issues and pull requests, through the `gh` CLI. A ticket's state is its factory:* labels.
 import { must, run, toolCommand } from "./exec.mjs";
-import { LABELS, RETIRED_LABELS } from "./brain.mjs";
+import { ISSUE_TYPES, LABELS, RETIRED_LABELS } from "./brain.mjs";
 
 const gh = () => toolCommand("BOTALOT_GH_CMD", "gh");
 const call = (repo, ...args) => must(gh(), args, { cwd: repo });
@@ -182,6 +182,45 @@ export function syncLabels(repo, { fix = false, prune = false } = {}) {
       call(repo, "label", "delete", name, "--yes");
       report.pruned.push(name);
     }
+  }
+  return report;
+}
+
+export const labelNames = (repo) => JSON.parse(call(repo, "label", "list", "--limit", "500", "--json", "name")).map((l) => l.name);
+
+/** The issue types a repo can use. They belong to its owner, an organisation or a person, not to the repo. */
+export const typeNames = (repo) => JSON.parse(call(repo, "api", "repos/{owner}/{repo}/issue-types")).map((t) => t.name);
+
+/** Create an issue and read back what GitHub made, since it drops a type it won't set without saying so. */
+export function createTicket(repo, { title, body, type, labels }) {
+  const out = must(gh(), ["api", "repos/{owner}/{repo}/issues", "--method", "POST", "--input", "-"], { cwd: repo, input: JSON.stringify({ title, body, type, labels }) });
+  const issue = JSON.parse(out);
+  return { number: issue.number, url: issue.html_url, type: issue.type?.name ?? null };
+}
+
+/**
+ * Compare the repo's issue types with the ones the spec workflow sets. With `fix`, create the missing ones on the
+ * repo's owner. Nothing that is there is changed.
+ */
+export function syncTypes(repo, { fix = false } = {}) {
+  const have = typeNames(repo);
+  const missing = ISSUE_TYPES.filter(([name]) => !have.includes(name));
+  const report = { missing: missing.map(([name]) => name), set: [] };
+  if (!fix || missing.length === 0) return report;
+
+  const owner = JSON.parse(call(repo, "api", "repos/{owner}/{repo}")).owner;
+  const organisation = owner.type === "Organization";
+  // A person's types can only be made by that person, and the API makes them on whoever is signed in.
+  const me = organisation ? null : JSON.parse(call(repo, "api", "user")).login;
+  if (me && me.toLowerCase() !== owner.login.toLowerCase()) throw new Error(`The issue types belong to ${owner.login}, and \`gh\` is signed in as ${me}. Only ${owner.login} can create them.`);
+  for (const [name, color, description] of missing) {
+    const input = JSON.stringify({ name, is_enabled: true, description, color });
+    const result = run(gh(), ["api", organisation ? `orgs/${owner.login}/issue-types` : "user/issue-types", "--method", "POST", "--input", "-"], { cwd: repo, input });
+    if (result.code !== 0) {
+      const scope = organisation ? "admin:org" : "user";
+      throw new Error(`GitHub refused to create the ${name} issue type on ${owner.login}: ${(result.stderr || result.stdout).trim().split("\n").pop()}\n${organisation ? `You need to be an admin of ${owner.login}. ` : ""}To give \`gh\` permission: gh auth refresh -h github.com -s ${scope}`);
+    }
+    report.set.push(name);
   }
   return report;
 }
