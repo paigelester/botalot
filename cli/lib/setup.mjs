@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stackNames } from "./brain.mjs";
 import { CONTRACT_FILE, checkContract } from "./contract.mjs";
-import { writeKnowledgeIndex } from "./knowledge.mjs";
 import { BRAIN_VERSION } from "./paths.mjs";
 import { syncLabels } from "./tickets.mjs";
 
@@ -69,7 +68,7 @@ export function indexLine({ status, file, why }) {
 
 /**
  * Set a repo up: write a contract when it has none (an existing one is never overwritten), check it,
- * write the knowledge index into its agent instructions, and create the factory's labels on GitHub. Returns the lines to print and whether the repo is ready.
+ * and create the factory's labels on GitHub. Returns the lines to print and whether the repo is ready.
  */
 export function setupRepo(repo, { labels = true } = {}) {
   const lines = [];
@@ -83,12 +82,10 @@ export function setupRepo(repo, { labels = true } = {}) {
     for (const note of notes) lines.push(`Note: ${note}`);
   }
 
-  const { contract, problems } = checkContract(repo);
+  const { problems } = checkContract(repo);
   let ok = problems.length === 0;
   if (ok) lines.push("The contract passes.");
   else lines.push("The contract does not pass yet:", ...problems.map((p) => `- ${p}`));
-
-  if (ok) lines.push(indexLine(writeKnowledgeIndex(repo, contract)));
 
   if (labels) {
     try {
