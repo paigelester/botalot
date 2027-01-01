@@ -40,6 +40,7 @@
     },
     "allow": { "type": "array", "items": { "type": "string" }, "description": "Extra shell commands an agent may run without asking, as Claude Code patterns (e.g. \"npm run storybook *\")." },
     "mcp": { "type": "boolean", "description": "Whether agent steps load this machine's MCP servers. Default false: they cost tokens on every step. Turn on for a repo whose work needs one (for example a Unity editor server)." },
-    "defaultBranch": { "type": "string", "description": "The branch work starts from and PRs target. Default: what origin calls its default." }
+    "defaultBranch": { "type": "string", "description": "The branch work starts from and PRs target. Default: what origin calls its default." },
+    "specs": { "type": "string", "description": "The folder that holds the repo's specs, one <area>/spec.md each. Default openspec/specs." }
   }
 }

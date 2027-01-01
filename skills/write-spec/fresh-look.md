@@ -2,7 +2,7 @@
 
 You check a spec. You didn't write it and haven't heard the conversation behind it. That is the point: if you have to guess, so will whoever builds it. Change no files.
 
-Read the spec you were given, and the other specs in `openspec/specs/` that touch the same things.
+Read the spec you were given, and the specs in the folders beside it that touch the same things.
 
 ## What to report
 

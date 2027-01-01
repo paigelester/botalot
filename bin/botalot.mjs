@@ -15,7 +15,7 @@ import { topLevel, worktreeTree } from "../cli/lib/git.mjs";
 import { OPEN_STATUSES, allStates, isAlive, loadState } from "../cli/lib/runs.mjs";
 import { summary } from "../cli/lib/report.mjs";
 import { indexLine, setupRepo } from "../cli/lib/setup.mjs";
-import { checkTickets, writeTickets } from "../cli/lib/specs.mjs";
+import { checkSpec, checkTickets, writeTickets } from "../cli/lib/specs.mjs";
 import { approve, pick, syncLabels } from "../cli/lib/tickets.mjs";
 import { board, due } from "../cli/lib/board.mjs";
 
@@ -36,7 +36,8 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot board [--json]                Show the tickets waiting on you: to approve, needing you, yours to build, in review
   botalot pick [ticket]                 Pick a refined ticket to work on: move it to selected (the oldest, with no number)
   botalot approve <ticket>              Approve a routed ticket: move it from selected to ready
-  botalot spec-tickets <area> <dir>     Write the ticket that adds openspec/specs/<area>/spec.md to the repo, as a draft
+  botalot check-spec <area>             Run OpenSpec's format check on a spec, whichever folder the repo keeps specs in
+  botalot spec-tickets <area> <dir>     Write the ticket that adds an area's spec to the repo, as a draft
                 [--design]              Write the design ticket it blocks too
   botalot check-tickets <area> <dir>    Check those drafts against the spec and the fixed ticket format, before filing them
   botalot due [--json]                  Show the runs that should be started, by each workflow's trigger
@@ -187,6 +188,13 @@ const commands = {
   async approve() {
     if (!/^\d+$/.test(rest[0] ?? "")) fail("Usage: botalot approve <ticket number>");
     console.log(approve(topLevel(process.cwd()), Number(rest[0])));
+  },
+
+  async "check-spec"() {
+    if (!rest[0]) fail("Usage: botalot check-spec <area>");
+    const { ok, path, output } = await checkSpec(topLevel(process.cwd()), rest[0]);
+    if (!ok) fail(`${path} doesn't pass the OpenSpec format check:\n${output}`);
+    console.log(`${path} passes the OpenSpec format check.`);
   },
 
   async "spec-tickets"() {
