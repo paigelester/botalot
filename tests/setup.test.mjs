@@ -49,7 +49,8 @@ Set up Botalot in this repository.
   );
   const [pr] = gh.prs;
   assert.deepEqual([pr.title, pr.base, pr.head], ["chore: set up Botalot", "main", "13-set-up-botalot"]);
-  assert.match(pr.body, /`botalot check` passes on it\.\n\nCloses #13/);
+  assert.match(pr.body, /`botalot check` passes on it\.\n\nCloses: #13/);
+  assert.equal(world.git("log", "-1", "--format=%B", "origin/13-set-up-botalot").trim(), "chore: set up Botalot\n\nCloses: #13");
   assert.match(text, /passes its check\.\nTicket: https:\S+\/13\nPull request: https:\S+\/1\nNext: merge/);
 
   world.git("fetch", "-q", "origin");

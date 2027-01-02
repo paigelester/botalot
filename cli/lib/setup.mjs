@@ -25,6 +25,7 @@ export function indexLine({ status, file, why }) {
 }
 
 const TITLE = "Set up Botalot";
+const PR_TITLE = "chore: set up Botalot";
 
 /** The one format a setup ticket has. */
 const TICKET = `## Purpose
@@ -38,29 +39,28 @@ Set up Botalot in this repository.
 `;
 
 /**
- * A commit that adds `files` ([path, text] pairs) on top of `base`. It is built in git's store with an index of its
- * own, so the checkout, its branch and any work in it are never touched, and the repo's commit hooks don't run on it.
+ * The files of `base` with `files` ([path, text] pairs) added, as a git tree. It is built in git's store with an index
+ * of its own, so the checkout, its branch and any work in it are never touched.
  */
-function buildCommit(repo, base, files, message) {
+function buildTree(repo, base, files) {
   const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
   const env = { GIT_INDEX_FILE: join(dir, "index") };
   const plumb = (args, input) => must("git", args, { cwd: repo, env, input });
   try {
     plumb(["read-tree", base]);
     for (const [path, text] of files) plumb(["update-index", "--add", "--cacheinfo", `100644,${plumb(["hash-object", "-w", "--stdin"], text)},${path}`]);
-    return plumb(["commit-tree", plumb(["write-tree"]), "-p", base, "-F", "-"], message);
+    return plumb(["write-tree"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-/** The commit setup proposes: the contract, and an empty OpenSpec folder when there is none. */
+/** The files setup proposes: the contract, and an empty OpenSpec folder when there is none. */
 function buildSetup(repo, base) {
   const addsFolder = !hasFolder(repo, base.ref, DEFAULT_OPENSPEC);
   // Git keeps no empty folders, so each needs a file.
   const folder = addsFolder ? ["changes", "specs"].map((name) => [`${DEFAULT_OPENSPEC}/${name}/.gitkeep`, ""]) : [];
-  const commit = buildCommit(repo, base.ref, [[CONTRACT_FILE, FIRST_CONTRACT], ...folder], "chore: set up Botalot");
-  return { commit, addsFolder };
+  return { tree: buildTree(repo, base.ref, [[CONTRACT_FILE, FIRST_CONTRACT], ...folder]), addsFolder };
 }
 
 /** Origin's default branch, freshly fetched, as { name, ref }. */
@@ -75,7 +75,7 @@ function remoteDefault(repo) {
 }
 
 /** The setup ticket, its branch and its pull request, each made only when it isn't there yet. Returns what to print. */
-function proposeContract(repo, { name }, { commit, addsFolder }) {
+function proposeContract(repo, { name, ref }, { tree, addsFolder }) {
   let ticket = listTickets(repo).find((t) => t.title === TITLE);
   const lines = [];
   if (ticket) lines.push(`The ticket is already open: ${ticket.url}`);
@@ -86,17 +86,20 @@ function proposeContract(repo, { name }, { commit, addsFolder }) {
     if (ticket.type !== "Task") lines.push("GitHub did not set its Task type: that needs write access to the repo.");
   }
 
+  const closes = `Closes: #${ticket.number}`;
   const branch = `${ticket.number}-set-up-botalot`;
   const open = prForBranch(repo, branch);
   if (open) return [...lines, `The pull request is already open: ${open}`];
   if (tryGit(repo, "ls-remote", "--exit-code", "--heads", "origin", branch).code !== 0) {
+    // The repo's own commit hooks don't run on this commit.
+    const commit = must("git", ["commit-tree", tree, "-p", ref, "-F", "-"], { cwd: repo, input: `${PR_TITLE}\n\n${closes}\n` });
     git(repo, "push", "--no-verify", "origin", `${commit}:refs/heads/${branch}`);
   }
   const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
   try {
     const bodyFile = join(dir, "body.md");
-    writeFileSync(bodyFile, `Adds \`${CONTRACT_FILE}\`, which turns on Botalot's spec workflow here${addsFolder ? `, and an empty \`${DEFAULT_OPENSPEC}\` folder for the specs` : ""}. \`botalot check\` passes on it.\n\nCloses #${ticket.number}\n`);
-    lines.push(`Pull request: ${openPr(repo, { title: "chore: set up Botalot", bodyFile, base: name, head: branch })}`);
+    writeFileSync(bodyFile, `Adds \`${CONTRACT_FILE}\`, which turns on Botalot's spec workflow here${addsFolder ? `, and an empty \`${DEFAULT_OPENSPEC}\` folder for the specs` : ""}. \`botalot check\` passes on it.\n\n${closes}\n`);
+    lines.push(`Pull request: ${openPr(repo, { title: PR_TITLE, bodyFile, base: name, head: branch })}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -134,9 +137,9 @@ export function setupRepo(cwd) {
   }
 
   try {
-    // Checked on the commit itself, before anything is made on GitHub.
+    // Checked on the files themselves, before anything is made on GitHub.
     const setup = buildSetup(repo, base);
-    const { problems } = check(FIRST_CONTRACT, setup.commit);
+    const { problems } = check(FIRST_CONTRACT, setup.tree);
     if (problems.length) return { ok: false, lines: [...lines, "No ticket or pull request was made, because the contract would not pass its check:", ...problems.map((p) => `- ${p}`)] };
     lines.push("The contract passes its check.");
     lines.push(...proposeContract(repo, base, setup), "Next: merge the pull request. A spec can start once it is merged.");
