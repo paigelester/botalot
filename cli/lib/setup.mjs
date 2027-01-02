@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONTRACT_FILE, DEFAULT_OPENSPEC, checkContractText } from "./contract.mjs";
 import { must } from "./exec.mjs";
-import { defaultBranch, git, mainCheckout, tryGit } from "./git.mjs";
+import { defaultBranch, git, hasFolder, mainCheckout, tryGit } from "./git.mjs";
 import { BRAIN_VERSION } from "./paths.mjs";
 import { createTicket, listTickets, openPr, prForBranch, syncTypes, typeNames } from "./tickets.mjs";
 
@@ -34,26 +34,33 @@ Set up Botalot in this repository.
 - [ ] \`${CONTRACT_FILE}\` is on the default branch
 - [ ] The contract turns on the \`spec\` workflow
 - [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
-- [ ] The contract passes Botalot's check
+- [ ] \`botalot check\` passes
 `;
 
 /**
- * Commit one file on top of `base` and push it as `branch`. It is built in git's store with an index of its own, so
- * the checkout, its branch and any work in it are never touched, and the repo's commit hooks don't run on it.
+ * A commit that adds `files` ([path, text] pairs) on top of `base`. It is built in git's store with an index of its
+ * own, so the checkout, its branch and any work in it are never touched, and the repo's commit hooks don't run on it.
  */
-function pushFile(repo, { base, branch, path, text, message }) {
+function buildCommit(repo, base, files, message) {
   const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
   const env = { GIT_INDEX_FILE: join(dir, "index") };
   const plumb = (args, input) => must("git", args, { cwd: repo, env, input });
   try {
-    const blob = plumb(["hash-object", "-w", "--stdin"], text);
     plumb(["read-tree", base]);
-    plumb(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`]);
-    const commit = plumb(["commit-tree", plumb(["write-tree"]), "-p", base, "-F", "-"], message);
-    git(repo, "push", "--no-verify", "origin", `${commit}:refs/heads/${branch}`);
+    for (const [path, text] of files) plumb(["update-index", "--add", "--cacheinfo", `100644,${plumb(["hash-object", "-w", "--stdin"], text)},${path}`]);
+    return plumb(["commit-tree", plumb(["write-tree"]), "-p", base, "-F", "-"], message);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** The commit setup proposes: the contract, and an empty OpenSpec folder when there is none. */
+function buildSetup(repo, base) {
+  const addsFolder = !hasFolder(repo, base.ref, DEFAULT_OPENSPEC);
+  // Git keeps no empty folders, so each needs a file.
+  const folder = addsFolder ? ["changes", "specs"].map((name) => [`${DEFAULT_OPENSPEC}/${name}/.gitkeep`, ""]) : [];
+  const commit = buildCommit(repo, base.ref, [[CONTRACT_FILE, FIRST_CONTRACT], ...folder], "chore: set up Botalot");
+  return { commit, addsFolder };
 }
 
 /** Origin's default branch, freshly fetched, as { name, ref }. */
@@ -68,7 +75,7 @@ function remoteDefault(repo) {
 }
 
 /** The setup ticket, its branch and its pull request, each made only when it isn't there yet. Returns what to print. */
-function proposeContract(repo, { name, ref }) {
+function proposeContract(repo, { name }, { commit, addsFolder }) {
   let ticket = listTickets(repo).find((t) => t.title === TITLE);
   const lines = [];
   if (ticket) lines.push(`The ticket is already open: ${ticket.url}`);
@@ -83,12 +90,12 @@ function proposeContract(repo, { name, ref }) {
   const open = prForBranch(repo, branch);
   if (open) return [...lines, `The pull request is already open: ${open}`];
   if (tryGit(repo, "ls-remote", "--exit-code", "--heads", "origin", branch).code !== 0) {
-    pushFile(repo, { base: ref, branch, path: CONTRACT_FILE, text: FIRST_CONTRACT, message: "chore: set up Botalot" });
+    git(repo, "push", "--no-verify", "origin", `${commit}:refs/heads/${branch}`);
   }
   const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
   try {
     const bodyFile = join(dir, "body.md");
-    writeFileSync(bodyFile, `Adds \`${CONTRACT_FILE}\`, which turns on Botalot's spec workflow here.\n\nCloses #${ticket.number}\n`);
+    writeFileSync(bodyFile, `Adds \`${CONTRACT_FILE}\`, which turns on Botalot's spec workflow here${addsFolder ? `, and an empty \`${DEFAULT_OPENSPEC}\` folder for the specs` : ""}. \`botalot check\` passes on it.\n\nCloses #${ticket.number}\n`);
     lines.push(`Pull request: ${openPr(repo, { title: "chore: set up Botalot", bodyFile, base: name, head: branch })}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -115,10 +122,11 @@ export function setupRepo(cwd) {
     lines.push(`The Spec and Design issue types are not on GitHub yet, so a spec can't be filed. ${err.message}`, "Then run setup again.");
   }
 
+  const check = (text, ref) => checkContractText(text, (folder) => hasFolder(repo, ref, folder));
   const committed = tryGit(repo, "show", `${base.ref}:${CONTRACT_FILE}`);
   if (committed.code === 0) {
     lines.push(`${CONTRACT_FILE} is already on ${base.name}; left as it is.`);
-    const { contract, problems } = checkContractText(committed.stdout);
+    const { contract, problems } = check(committed.stdout, base.ref);
     if (problems.length) return { ok: false, lines: [...lines, "It does not pass yet:", ...problems.map((p) => `- ${p}`)] };
     if (!contract.workflows.includes("spec")) lines.push(`To write specs here, add "spec" to its "workflows", and "openspecLocation": "${DEFAULT_OPENSPEC}".`);
     else if (ok) lines.push("This repo is set up. A spec can start.");
@@ -126,7 +134,12 @@ export function setupRepo(cwd) {
   }
 
   try {
-    lines.push(...proposeContract(repo, base), "Next: merge the pull request. A spec can start once it is merged.");
+    // Checked on the commit itself, before anything is made on GitHub.
+    const setup = buildSetup(repo, base);
+    const { problems } = check(FIRST_CONTRACT, setup.commit);
+    if (problems.length) return { ok: false, lines: [...lines, "No ticket or pull request was made, because the contract would not pass its check:", ...problems.map((p) => `- ${p}`)] };
+    lines.push("The contract passes its check.");
+    lines.push(...proposeContract(repo, base, setup), "Next: merge the pull request. A spec can start once it is merged.");
   } catch (err) {
     return { ok: false, lines: [...lines, err.message] };
   }

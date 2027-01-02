@@ -124,7 +124,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    }
    ```
 
-   It never changes a contract that is there, or anything in your own folder, and running it again makes nothing twice.
+   If the repo has no `openspec` folder, the pull request adds an empty one. It opens them only if the contract passes `botalot check`. It never changes a contract that is there, or anything in your own folder, and running it again makes nothing twice.
 
 3. **Merge the pull request.** The repo can now write specs.
 
@@ -159,7 +159,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    | `allow` | Optional. Extra shell commands an agent may run without asking. |
    | `mcp` | Optional. `true` lets agent steps load the machine's MCP servers. Off by default: they cost tokens on every step. |
    | `defaultBranch` | Optional. The branch work starts from and PRs target. |
-   | `openspecLocation` | For `spec`. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. |
+   | `openspecLocation` | For `spec`. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. The folder has to exist. |
 
    Confirm the checks pass on a clean checkout before you commit it:
 

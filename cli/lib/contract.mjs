@@ -1,5 +1,5 @@
 // The repo contract: what a repo must say about itself before a workflow will run in it.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BRAIN_VERSION } from "./paths.mjs";
 import { loadWorkflow, reviewNames, stackNames, workflowNames } from "./brain.mjs";
@@ -105,17 +105,22 @@ export function unmetNeeds(contract, workflowName) {
 
 /** The whole check: read, shape, then each workflow's needs (one workflow, or all the repo turns on). */
 export function checkContract(repo, workflowName) {
-  return check(readContract(repo), workflowName);
+  return check(readContract(repo), workflowName, (folder) => statSync(join(repo, folder), { throwIfNoEntry: false })?.isDirectory());
 }
 
-/** The same whole check on a contract's text, for one that isn't on disk, such as the one on another branch. */
-export const checkContractText = (text, workflowName) => check(parseContract(text), workflowName);
+/**
+ * The same whole check on a contract's text, for one that isn't on disk, such as the one on another branch.
+ * `hasFolder` says whether that branch has a folder.
+ */
+export const checkContractText = (text, hasFolder, workflowName) => check(parseContract(text), workflowName, hasFolder);
 
-function check({ contract, problems }, workflowName) {
+function check({ contract, problems }, workflowName, hasFolder) {
   if (!contract) return { contract, problems };
   problems.push(...contractProblems(contract));
   if (problems.length === 0) {
     for (const w of workflowName ? [workflowName] : contract.workflows) problems.push(...unmetNeeds(contract, w));
+    const folder = contract.openspecLocation;
+    if (folder !== undefined && !hasFolder(folder)) problems.push(`The OpenSpec folder "${folder}" isn't in this repo. Add it, or correct "openspecLocation".`);
   }
   return { contract, problems };
 }

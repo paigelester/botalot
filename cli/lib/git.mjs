@@ -19,6 +19,9 @@ export function mainCheckout(repo) {
   return dirname(resolve(repo, common)).split("\\").join("/");
 }
 
+/** Whether a commit or branch has a folder. */
+export const hasFolder = (repo, ref, folder) => tryGit(repo, "cat-file", "-t", `${ref}:${folder}`).stdout.trim() === "tree";
+
 export const currentBranch = (repo) => git(repo, "rev-parse", "--abbrev-ref", "HEAD");
 export const head = (repo) => git(repo, "rev-parse", "HEAD");
 export const isClean = (repo) => git(repo, "status", "--porcelain") === "";

@@ -19,6 +19,13 @@ const SPEC = "## ADDED Requirements\n\n### Requirement: See what's in the freeze
 /** A world with the commands run as the real program, GitHub's types in place, and the fresh Claude's answers queued. */
 function specWorld({ looks = [], folder = "openspec", gh = {}, contract = {} } = {}) {
   const world = makeWorld({ agent: { "fresh-look": looks }, contract: { workflows: ["spec"], openspecLocation: "openspec", stacks: undefined, commands: undefined, ...contract } });
+  {
+    mkdirSync(join(world.repo, folder, "changes"), { recursive: true });
+    world.write(`${folder}/changes/.gitkeep`, "");
+    world.git("add", "-A");
+    world.git("commit", "-q", "-m", "chore: openspec");
+    world.git("push", "-q");
+  }
   const setGh = (over) => writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify({ ...world.gh(), ...over }));
   setGh({ types: ["Bug", "Spec", "Design"], labels: ["factory:refined", "factory:new"].map((name) => ({ name, color: "ededed", description: "" })), ...gh });
   // Stands in for OpenSpec: fails a change it can't find or that says BROKEN, as the real one reports it.
@@ -236,6 +243,8 @@ test("no spec starts until the repo is set up, its contract passes and it is mer
   mkdirSync(join(w.repo, ".factory"));
   w.write(".factory/contract.json", contract.replace("openspecLocation", "elsewhere"));
   assert.match(check().stderr, /setup isn't finished[\s\S]*needs "openspecLocation"/);
+  w.write(".factory/contract.json", contract.replace('"openspecLocation": "openspec"', '"openspecLocation": "docs/openspec"'));
+  assert.match(check().stderr, /OpenSpec folder "docs\/openspec" isn't in this repo/);
   w.write(".factory/contract.json", contract);
   assert.match(check().stderr, /isn't on origin\/main yet\. Merge the setup pull request/);
   w.git("add", "-A");

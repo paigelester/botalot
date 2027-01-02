@@ -10,9 +10,14 @@ import { makeWorld } from "./helpers.mjs";
 const CONTRACT = `{\n  "botalot": "${BRAIN_VERSION}",\n  "workflows": ["spec"],\n  "openspecLocation": "openspec"\n}\n`;
 
 /** A world whose repo has no contract, on GitHub with `types`. */
-function bareWorld(types = ["Bug", "Task"]) {
+function bareWorld(types = ["Bug", "Task"], { openspec = true } = {}) {
   const world = makeWorld();
   world.git("rm", "-q", "-r", ".factory");
+  if (openspec) {
+    mkdirSync(join(world.repo, "openspec/changes"), { recursive: true });
+    world.write("openspec/changes/.gitkeep", "");
+    world.git("add", "openspec");
+  }
   world.git("commit", "-q", "-m", "chore: no contract");
   world.git("push", "-q");
   world.setGh = (over) => writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify({ ...world.gh(), ...over }));
@@ -39,13 +44,13 @@ Set up Botalot in this repository.
 - [ ] \`.factory/contract.json\` is on the default branch
 - [ ] The contract turns on the \`spec\` workflow
 - [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
-- [ ] The contract passes Botalot's check
+- [ ] \`botalot check\` passes
 `,
   );
   const [pr] = gh.prs;
   assert.deepEqual([pr.title, pr.base, pr.head], ["chore: set up Botalot", "main", "13-set-up-botalot"]);
-  assert.match(pr.body, /Closes #13/);
-  assert.match(text, /Ticket: https:\S+\/13\nPull request: https:\S+\/1\nNext: merge/);
+  assert.match(pr.body, /`botalot check` passes on it\.\n\nCloses #13/);
+  assert.match(text, /passes its check\.\nTicket: https:\S+\/13\nPull request: https:\S+\/1\nNext: merge/);
 
   world.git("fetch", "-q", "origin");
   assert.equal(world.git("diff", "--name-only", "origin/main", "origin/13-set-up-botalot"), ".factory/contract.json");
@@ -110,4 +115,25 @@ test("setup never changes a contract that is there, and says how to turn specs o
   assert.match(lines.join("\n"), /left as it is[\s\S]*add "spec" to its "workflows"/);
   assert.equal(world.gh().prs.length, 0);
   assert.match(checkContract(world.repo, "spec").problems.join(), /doesn't turn on the "spec" workflow/);
+});
+
+test("where there is no OpenSpec folder, the same pull request adds an empty one", () => {
+  const world = bareWorld(undefined, { openspec: false });
+  const { ok, lines } = setupRepo(world.repo);
+  assert.equal(ok, true, lines.join("\n"));
+  const [pr] = world.gh().prs;
+  const files = world.git("diff", "--name-only", "origin/main", `origin/${pr.headRefName ?? pr.head}`).trim().split("\n");
+  assert.deepEqual(files, [".factory/contract.json", "openspec/changes/.gitkeep", "openspec/specs/.gitkeep"]);
+  assert.match(pr.body, /and an empty `openspec` folder for the specs\. `botalot check` passes on it/);
+});
+
+test("when the OpenSpec folder can't be added, setup makes no ticket or pull request", () => {
+  const world = bareWorld(undefined, { openspec: false });
+  world.write("openspec", "a file, not a folder");
+  world.git("add", "-A");
+  world.git("commit", "-q", "-m", "chore: file");
+  world.git("push", "-q");
+  assert.equal(setupRepo(world.repo).ok, false);
+  assert.equal(Object.keys(world.gh().issues).length, 1);
+  assert.equal(world.gh().prs.length, 0);
 });

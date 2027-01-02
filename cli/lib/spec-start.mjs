@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CONTRACT_FILE, checkContract, checkContractText, readContract } from "./contract.mjs";
 import { toolCommand } from "./exec.mjs";
-import { currentBranch, defaultRef, git, mainCheckout, tryGit } from "./git.mjs";
+import { currentBranch, defaultRef, git, hasFolder, mainCheckout, tryGit } from "./git.mjs";
 import { BRAIN } from "./paths.mjs";
 
 const SET_UP = "In the app: Realms, then Set up. In a terminal, in this repo: botalot setup.";
@@ -29,7 +29,7 @@ export function requireSetup(repo) {
   const from = inSpecFolder(repo) ? null : startPoint(main);
   const committed = from && tryGit(main, "show", `${from}:${CONTRACT_FILE}`);
   if (committed?.code === 0) {
-    const { problems } = checkContractText(committed.stdout, "spec");
+    const { problems } = checkContractText(committed.stdout, (folder) => hasFolder(main, from, folder), "spec");
     if (problems.length) throw failing(problems);
     return;
   }
