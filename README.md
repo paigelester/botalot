@@ -175,7 +175,7 @@ botalot list                          Show the workflows, reviews and stacks bot
 
 ## Knowledge in ordinary sessions
 
-Inside a run, the driver hands each step the knowledge files it needs. In an ordinary Claude Code session, nothing is loaded up front. Instead `botalot setup` (or `botalot knowledge --write`) puts a short index in the repo's `CLAUDE.md`: one line per knowledge file, with a label saying when to read it. The session opens a file only when the task fits its label.
+Inside a run, the driver hands each step the knowledge files it needs. In an ordinary Claude Code session, nothing is loaded up front. To point those sessions at the knowledge, run `botalot knowledge --write`. It puts a short index in the repo's `CLAUDE.md`: one line per knowledge file, with a label saying when to read it. The session opens a file only when the task fits its label. `botalot setup` never changes `CLAUDE.md` or `AGENTS.md`.
 
 The index lists the fundamentals and the stacks the contract names. It is only written when botalot is installed inside the repo, so its paths work on every machine. Run `botalot knowledge --write` again after changing the contract's stacks or upgrading botalot.
 

@@ -8,7 +8,7 @@ How I write, judge and think about software. Workflows and skills load these fil
 | `stacks/` | What differs per language or framework | The repo's contract names the stack in `"stacks"` |
 | `rubrics/` | What each review checks, section by section | That review runs |
 
-Outside a run, nothing loads up front. Each fundamentals and stack file starts with a `when:` label, and a repo's `CLAUDE.md` carries an index of those labels (`botalot knowledge --write`), so an ordinary session opens a file only when the task fits it.
+Outside a run, nothing loads up front. Each fundamentals and stack file starts with a `when:` label, and a repo's `CLAUDE.md` can carry an index of those labels (add it with `botalot knowledge --write`), so an ordinary session opens a file only when the task fits it.
 
 A more specific file overrules a more general one: a stack overrules the fundamentals, and a repo's own `CLAUDE.md` or `AGENTS.md` overrules both.
 
