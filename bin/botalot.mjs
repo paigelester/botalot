@@ -23,7 +23,7 @@ import { board, due } from "../cli/lib/board.mjs";
 
 const HELP = `botalot ${BRAIN_VERSION}
 
-  botalot setup [--no-labels]           Set this repo up: write its contract if it has none, its labels and issue types
+  botalot setup                         Set this repo up for specs: write its contract if it has none, and create its issue types
   botalot check [workflow]              Check this repo's contract (${CONTRACT_FILE})
   botalot start <workflow> <ticket>     Start a run for a ticket, e.g. botalot start implement 12
                 [--owner human|agent]   Override the ticket's owner label
@@ -84,7 +84,7 @@ function waitingRunHere(id) {
 
 const commands = {
   async setup() {
-    const { ok, lines } = setupRepo(topLevel(process.cwd()), { labels: !flags.has("--no-labels") });
+    const { ok, lines } = setupRepo(topLevel(process.cwd()));
     console.log(lines.join("\n"));
     process.exit(ok ? 0 : 1);
   },
@@ -217,7 +217,7 @@ const commands = {
     const [step, change, area, ...title] = rest;
     if (!["create", "check", "retry", "approve", "file", "status"].includes(step) || !change || (step === "create" && !title.length)) fail("Usage: botalot spec create <change> <area> <title>, or botalot spec check|retry|approve|file|status <change>");
     const repo = topLevel(process.cwd());
-    const { problems } = checkContract(repo);
+    const { problems } = checkContract(repo, "spec");
     if (problems.length) fail(`This repo isn't set up, so it can't have a spec yet. Run \`botalot setup\`:\n${problems.map((p) => `- ${p}`).join("\n")}`);
     if (step === "create") return console.log(specRun.create(repo, change, area, title.join(" ")));
     if (step === "approve") return console.log(specRun.approve(repo, change, { design: flags.has("--design") }));

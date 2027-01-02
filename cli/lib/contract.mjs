@@ -14,7 +14,7 @@ const isFolder = (v) => typeof v === "string" && /^[\w.-]+(\/[\w.-]+)*$/.test(v)
 
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s.trim());
 
-const OPENSPEC_PROBLEM = `"openspec" must be a folder inside the repo, such as "${DEFAULT_OPENSPEC}".`;
+const OPENSPEC_PROBLEM = `"openspecLocation" must be a folder inside the repo, such as "${DEFAULT_OPENSPEC}".`;
 
 /** Read the contract in `repo`. Returns `{ contract, problems }`; `contract` is null when it can't be read. */
 export function readContract(repo) {
@@ -42,8 +42,8 @@ export function contractProblems(contract, brainVersion = BRAIN_VERSION) {
     problems.push(`The contract targets botalot ${contract.botalot} but ${brainVersion} is installed. Upgrade the repo's contract, or install the matching version.`);
   }
 
-  if (!isStrings(contract.stacks)) problems.push(`"stacks" must be a list of stack names. Known stacks: ${stackNames().join(", ")}.`);
-  else for (const s of contract.stacks) if (!stackNames().includes(s)) problems.push(`Stack "${s}" has no knowledge file. Known stacks: ${stackNames().join(", ")}.`);
+  if (contract.stacks !== undefined && !isStrings(contract.stacks)) problems.push(`"stacks" must be a list of stack names. Known stacks: ${stackNames().join(", ")}.`);
+  else for (const s of contract.stacks ?? []) if (!stackNames().includes(s)) problems.push(`Stack "${s}" has no knowledge file. Known stacks: ${stackNames().join(", ")}.`);
 
   if (!isStrings(contract.workflows) || contract.workflows.length === 0) problems.push(`"workflows" must list the workflows this repo turns on. Workflows: ${workflowNames().join(", ")}.`);
   else for (const w of contract.workflows) if (!workflowNames().includes(w)) problems.push(`Workflow "${w}" does not exist. Workflows: ${workflowNames().join(", ")}.`);
@@ -77,7 +77,7 @@ export function contractProblems(contract, brainVersion = BRAIN_VERSION) {
   if (contract.allow !== undefined && !isStrings(contract.allow)) problems.push(`"allow" must be a list of extra shell commands an agent may run.`);
   if (contract.defaultBranch !== undefined && typeof contract.defaultBranch !== "string") problems.push(`"defaultBranch" must be a branch name.`);
   if (contract.mcp !== undefined && typeof contract.mcp !== "boolean") problems.push(`"mcp" must be true or false: whether agent steps load this machine's MCP servers.`);
-  if (contract.openspec !== undefined && !isFolder(contract.openspec)) problems.push(OPENSPEC_PROBLEM);
+  if (contract.openspecLocation !== undefined && !isFolder(contract.openspecLocation)) problems.push(OPENSPEC_PROBLEM);
   return problems;
 }
 
@@ -86,9 +86,9 @@ export function openspecFolder(repo) {
   if (!existsSync(join(repo, CONTRACT_FILE))) return DEFAULT_OPENSPEC;
   const { contract, problems } = readContract(repo);
   if (!contract) throw new Error(problems.join("\n"));
-  if (contract.openspec === undefined) return DEFAULT_OPENSPEC;
-  if (!isFolder(contract.openspec)) throw new Error(OPENSPEC_PROBLEM);
-  return contract.openspec;
+  if (contract.openspecLocation === undefined) return DEFAULT_OPENSPEC;
+  if (!isFolder(contract.openspecLocation)) throw new Error(OPENSPEC_PROBLEM);
+  return contract.openspecLocation;
 }
 
 /** What `workflow` needs that the contract doesn't provide. A need is a dot path such as "commands.verify". */
@@ -109,7 +109,7 @@ export function checkContract(repo, workflowName) {
 }
 
 /** The same whole check on a contract's text, for one that isn't on disk, such as the one on another branch. */
-export const checkContractText = (text) => check(parseContract(text));
+export const checkContractText = (text, workflowName) => check(parseContract(text), workflowName);
 
 function check({ contract, problems }, workflowName) {
   if (!contract) return { contract, problems };

@@ -174,6 +174,7 @@ export function file(repo, change) {
   const types = typeNames(repo);
   const missing = wanted.filter((w) => !types.includes(w.type)).map((w) => w.type);
   if (missing.length) throw new Error(`Nothing was filed, because GitHub has no ${missing.join(" or ")} issue type for this repo. Ask the human to run: botalot types --fix`);
+  // A repo set up only for specs has no factory labels, and its tickets do without.
   const labels = labelNames(repo);
 
   const lines = [];
@@ -186,7 +187,6 @@ export function file(repo, change) {
       // Saved after each one, so a failure on the second never files the first twice.
       save(repo, change, state);
       if (ticket.type !== type) lines.push(`GitHub did not set the ${type} type on #${ticket.number}: that needs write access to the repo.`);
-      if (!labels.includes(label)) lines.push(`#${ticket.number} has no ${label} label, because this repo doesn't have it.`);
     }
     lines.unshift(`${type} ticket: ${state.filed[draft].url}`);
   }

@@ -98,9 +98,15 @@ for (const name of workflowNames()) {
   const workflow = readJson(file);
   if (!workflow) continue;
   if (workflow.name !== name) errors.push(`${file} has name "${workflow.name}", expected "${name}"`);
+  if (workflow.kind === "session") {
+    // A conversation with the human, not a run: its skill holds the order together with the command it uses.
+    if (!existsSync(join(BRAIN, "skills", workflow.skill ?? "", "SKILL.md"))) errors.push(`${file} needs "skill": the skill its session opens with`);
+    if (workflow.steps || workflow.trigger) errors.push(`${file} is a session, so it has no steps or trigger for the driver`);
+    continue;
+  }
   const ids = (workflow.steps ?? []).map((s) => s.id);
   if (ids.length === 0) errors.push(`${file} has no steps`);
-  if (!["work", "planning"].includes(workflow.kind)) errors.push(`${file} needs "kind": work (it changes code; shown as a dragon) or planning (it decides things; shown as a goblin)`);
+  if (!["work", "planning"].includes(workflow.kind)) errors.push(`${file} needs "kind": work (it changes code; shown as a dragon) planning (it decides things; shown as a goblin) or session (a conversation with the human)`);
   if (!["holding", "main"].includes(workflow.where)) errors.push(`${file} needs "where": holding (a worktree of its own) or main (the repo's main checkout)`);
   if (workflow.trigger && !(Array.isArray(workflow.trigger.labels) && workflow.trigger.labels.length)) errors.push(`${file} has a trigger with no labels`);
   if (workflow.trigger?.pr && workflow.trigger.pr !== "needs-work") errors.push(`${file} has "pr": "${workflow.trigger.pr}" in its trigger; the only value is needs-work`);

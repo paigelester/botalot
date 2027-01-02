@@ -182,7 +182,7 @@ export function readChange(repo, change) {
   const dir = `${openspecFolder(repo)}/changes/${change}`;
   if (!isName(change)) throw new Error(`"${change}" is not a change. Give the name of a folder in ${openspecFolder(repo)}/changes/, such as add-freezer.`);
   const proposalPath = `${dir}/proposal.md`;
-  if (!existsSync(join(repo, proposalPath))) throw new Error(`${proposalPath} is missing. Write it first, or change "openspec" in ${CONTRACT_FILE}.`);
+  if (!existsSync(join(repo, proposalPath))) throw new Error(`${proposalPath} is missing. Write it first, or change "openspecLocation" in ${CONTRACT_FILE}.`);
   const specsDir = join(repo, dir, "specs");
   const areas = existsSync(specsDir) ? readdirSync(specsDir).filter((area) => existsSync(join(specsDir, area, "spec.md"))) : [];
   if (areas.length !== 1) throw new Error(`${dir}/specs/ must hold one <area>/spec.md, and it has ${areas.length || "none"}. A spec ticket adds one spec, so give each area its own change.`);

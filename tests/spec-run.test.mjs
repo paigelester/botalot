@@ -18,7 +18,7 @@ const SPEC = "## ADDED Requirements\n\n### Requirement: See what's in the freeze
 
 /** A world with the commands run as the real program, GitHub's types in place, and the fresh Claude's answers queued. */
 function specWorld({ looks = [], folder = "openspec", gh = {}, contract = {} } = {}) {
-  const world = makeWorld({ agent: { "fresh-look": looks }, contract });
+  const world = makeWorld({ agent: { "fresh-look": looks }, contract: { workflows: ["spec"], openspecLocation: "openspec", stacks: undefined, commands: undefined, ...contract } });
   const setGh = (over) => writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify({ ...world.gh(), ...over }));
   setGh({ types: ["Bug", "Spec", "Design"], labels: ["factory:refined", "factory:new"].map((name) => ({ name, color: "ededed", description: "" })), ...gh });
   // Stands in for OpenSpec: fails a change it can't find or that says BROKEN, as the real one reports it.
@@ -172,15 +172,15 @@ test("if the design ticket fails, filing again doesn't file the spec ticket twic
 });
 
 test("a repo can keep its openspec folder somewhere else, but not outside the repo", () => {
-  const w = specWorld({ looks: [CLEAR], folder: "docs/openspec", contract: { openspec: "docs/openspec" } });
+  const w = specWorld({ looks: [CLEAR], folder: "docs/openspec", contract: { openspecLocation: "docs/openspec" } });
   w.start();
   w.fill();
   w.ok("spec", "check", "add-freezer");
   w.ok("spec", "approve", "add-freezer");
   w.ok("spec", "file", "add-freezer");
   assert.match(w.created()[0].body, /`docs\/openspec\/changes\/add-freezer\/proposal\.md`/);
-  const outside = specWorld({ contract: { openspec: "../openspec" } });
-  assert.match(outside.start().stderr, /"openspec" must be a folder inside the repo/);
+  const outside = specWorld({ contract: { openspecLocation: "../openspec" } });
+  assert.match(outside.start().stderr, /"openspecLocation" must be a folder inside the repo/);
 });
 
 test("the missing issue types are made on the repo's owner, a person or an organisation", () => {
@@ -198,11 +198,11 @@ test("the missing issue types are made on the repo's owner, a person or an organ
   assert.equal(other.gh().types.length, 0);
 });
 
-test("setup says how to get permission for the types, and the repo is still ready", () => {
+test("setup says how to get permission for the types", () => {
   const w = specWorld({ gh: { types: [], refuseTypes: true, owner: { login: "siblings", type: "Organization" } } });
   const { ok, lines } = setupRepo(w.repo);
-  assert.ok(ok);
-  assert.match(lines.join("\n"), /admin of siblings\. To give `gh` permission: gh auth refresh -h github\.com -s admin:org\nThen run `botalot types --fix`/);
+  assert.equal(ok, false);
+  assert.match(lines.join("\n"), /admin of siblings\. To give `gh` permission: gh auth refresh -h github\.com -s admin:org\nThen run setup again/);
 });
 
 test("the hook puts approvals to the human, lets the other steps run, and leaves all else alone", () => {
@@ -234,8 +234,8 @@ test("no spec starts until the repo is set up, its contract passes and it is mer
   assert.ok(!existsSync(join(w.root, "site-worktrees")));
 
   mkdirSync(join(w.repo, ".factory"));
-  w.write(".factory/contract.json", contract.replace('"node check.mjs"', ""));
-  assert.match(check().stderr, /setup isn't finished[\s\S]*commands\.verify/);
+  w.write(".factory/contract.json", contract.replace("openspecLocation", "elsewhere"));
+  assert.match(check().stderr, /setup isn't finished[\s\S]*needs "openspecLocation"/);
   w.write(".factory/contract.json", contract);
   assert.match(check().stderr, /isn't on origin\/main yet\. Commit it and merge it/);
   w.git("add", "-A");

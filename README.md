@@ -9,7 +9,7 @@ Claude Code and GitHub Issues only.
 
 | Layer | Folder | Holds | Rule |
 |---|---|---|---|
-| Workflows | `workflows/` | `implement`, `route`, `fix-pr` | Owns order, gates and loop limits. Declares what a repo must provide. |
+| Workflows | `workflows/` | `implement`, `route`, `fix-pr`, `spec` | Owns order, gates and loop limits. Declares what a repo must provide. |
 | Step skills | `skills/` | `build`, `review-code`, `route`, `fix-pr` | One job each. Never names the next step. |
 | Driver | `bin/`, `cli/` | The `botalot` command: runs workflows, verify, contract check, labels, run log | No judgment. Pass or fail. |
 | Knowledge | `knowledge/` | Fundamentals, stacks, review rubrics | How I write and judge code. Loaded into steps, never run. |
@@ -39,7 +39,7 @@ Each command refuses to run unless the steps before it passed on the files as th
 
 `botalot setup` also creates the Spec and Design issue types on the repo's owner, which takes an admin of an organisation, or you for your own account. `botalot types --fix` does only that part.
 
-The spec stays in `openspec/changes/` until it is built. If the repo's `openspec` folder is somewhere else, set `openspec` in its contract.
+The spec stays in `openspec/changes/` until it is built. `openspecLocation` in the contract says where that `openspec` folder is.
 
 ## How a run works
 
@@ -110,7 +110,21 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    npx botalot setup
    ```
 
-   It writes a first contract, `.factory/contract.json`, from what the repo already says about itself (its `package.json` scripts and dependencies), checks it, and creates the factory's labels on GitHub, and the Spec and Design issue types. It never overwrites a contract that is there. Read what it wrote and correct it: a workflow refuses to start unless the contract meets its needs.
+   It does two things. It writes this contract, `.factory/contract.json`, and never changes one that is there:
+
+   ```json
+   {
+     "botalot": "1.3.0",
+     "workflows": ["spec"],
+     "openspecLocation": "openspec"
+   }
+   ```
+
+   And it creates the Spec and Design issue types on GitHub.
+
+3. **Commit the contract and merge it.** The repo can now write specs.
+
+4. **Turn on other workflows when you want them.** Add each to `workflows`, with what it needs: a workflow refuses to start until the contract has it. `implement` and `fix-pr` need `commands.verify`, and all three use the factory's labels: `npx botalot labels --fix`. A full contract looks like this:
 
    ```json
    {
@@ -122,7 +136,8 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
        "verify": ["npm run lint", "npm run typecheck", "npm test", "npm run build"],
        "run": "npm run dev"
      },
-     "workflows": ["implement", "route", "fix-pr"],
+     "workflows": ["spec", "implement", "route", "fix-pr"],
+     "openspecLocation": "openspec",
      "reviews": [{ "paths": ["app/**"], "run": ["code"] }],
      "limits": { "minutesPerRun": 60, "maxRuns": 2, "pauseAtQuotaPercent": 80 }
    }
@@ -131,18 +146,18 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    | Field | Means |
    |---|---|
    | `botalot` | The botalot version the repo targets. Its major.minor must match the installed one, so upgrading a repo is a deliberate step. |
-   | `stacks` | Which `knowledge/stacks/` files load for build and review. |
+   | `stacks` | Optional. Which `knowledge/stacks/` files load for build and review. |
    | `commands.setup` | Optional. Commands that get a fresh checkout ready for the checks, such as `npm install`. Run once when a run claims its ticket. |
-   | `commands.verify` | Every check a change must pass. Only the driver's run of them counts. |
+   | `commands.verify` | For `implement` and `fix-pr`. Every check a change must pass. Only the driver's run of them counts. |
    | `workflows` | The workflows the repo turns on. |
-   | `reviews` | Which reviews a change gets, by the paths it touches. A file no rule covers gets the `code` review. |
+   | `reviews` | Optional. Which reviews a change gets, by the paths it touches. A file no rule covers gets the `code` review. |
    | `limits` | Optional. Time per unattended run, runs at once, and the share of the 5-hour usage window at which unattended runs pause. |
    | `allow` | Optional. Extra shell commands an agent may run without asking. |
    | `mcp` | Optional. `true` lets agent steps load the machine's MCP servers. Off by default: they cost tokens on every step. |
    | `defaultBranch` | Optional. The branch work starts from and PRs target. |
-   | `openspec` | Optional. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. Default `openspec`. |
+   | `openspecLocation` | For `spec`. The folder that holds the repo's OpenSpec files: `changes/` for specs not built yet, `specs/` for what is built. |
 
-3. **Confirm the checks pass on a clean checkout**, then commit the contract:
+   Confirm the checks pass on a clean checkout before you commit it:
 
    ```bash
    npx botalot verify
@@ -151,7 +166,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
 ## Commands
 
 ```
-botalot setup [--no-labels]           Set this repo up: write its contract if it has none, its labels and issue types
+botalot setup                         Set this repo up for specs: write its contract if it has none, and create its issue types
 botalot check [workflow]              Check this repo's contract
 botalot start <workflow> <ticket>     Start a run for a ticket
 botalot start spec                    Write a spec with Claude in the terminal, from the idea to its tickets

@@ -94,7 +94,7 @@ export function RealmsDialog({ onClose }: Props) {
                       className="ghost small"
                       disabled={setup?.id === p.id && setup.busy}
                       onClick={() => void runSetup(p.id)}
-                      title="Runs `botalot setup` here: writes .factory/contract.json if the realm has none, and creates the factory's labels on GitHub"
+                      title="Runs `botalot setup` here: writes .factory/contract.json if the realm has none, and creates the Spec and Design issue types on GitHub. Then commit and merge that file"
                     >
                       {setup?.id === p.id && setup.busy ? 'Setting up…' : 'Set up'}
                     </button>

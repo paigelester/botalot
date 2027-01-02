@@ -24,12 +24,12 @@ function startPoint(main) {
 export function requireSetup(repo) {
   const failing = (problems) => new Error(`This repo's setup isn't finished, so a spec can't start. Fix this in ${CONTRACT_FILE}:\n${problems.map((p) => `- ${p}`).join("\n")}`);
   const main = mainCheckout(repo);
-  const here = checkContract(inSpecFolder(repo) ? repo : main);
+  const here = checkContract(inSpecFolder(repo) ? repo : main, "spec");
   if (!inSpecFolder(repo)) tryGit(main, "fetch", "origin");
   const from = inSpecFolder(repo) ? null : startPoint(main);
   const committed = from && tryGit(main, "show", `${from}:${CONTRACT_FILE}`);
   if (committed?.code === 0) {
-    const { problems } = checkContractText(committed.stdout);
+    const { problems } = checkContractText(committed.stdout, "spec");
     if (problems.length) throw failing(problems);
     return;
   }

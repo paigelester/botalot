@@ -188,7 +188,7 @@ export function cli(args: string[], cwd: string, mainRepo?: string): Promise<{ c
   })
 }
 
-/** Set a realm up for the factory (`botalot setup`): its contract and its labels. Resolves with what the CLI printed. */
+/** Set a realm up for the factory (`botalot setup`): its contract and its issue types. Resolves with what the CLI printed. */
 export function setupRealm(repo: string): Promise<{ ok: boolean; output: string }> {
   return new Promise((resolve) => driver(['setup'], repo, repo, (code, output) => resolve({ ok: code === 0, output })))
 }

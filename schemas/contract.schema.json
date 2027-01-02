@@ -3,7 +3,7 @@
   "title": "Botalot repo contract",
   "description": "What a repo says about itself so botalot's workflows can run in it. Lives at .factory/contract.json. `botalot check` is the authority; this schema is for editor help.",
   "type": "object",
-  "required": ["botalot", "stacks", "workflows"],
+  "required": ["botalot", "workflows"],
   "properties": {
     "$schema": { "type": "string" },
     "botalot": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$", "description": "The botalot version this repo targets. Its major.minor must match the installed botalot." },
@@ -41,6 +41,6 @@
     "allow": { "type": "array", "items": { "type": "string" }, "description": "Extra shell commands an agent may run without asking, as Claude Code patterns (e.g. \"npm run storybook *\")." },
     "mcp": { "type": "boolean", "description": "Whether agent steps load this machine's MCP servers. Default false: they cost tokens on every step. Turn on for a repo whose work needs one (for example a Unity editor server)." },
     "defaultBranch": { "type": "string", "description": "The branch work starts from and PRs target. Default: what origin calls its default." },
-    "openspec": { "type": "string", "description": "The folder that holds the repo's OpenSpec files: changes/ for specs not built yet, specs/ for what is built. Default openspec." }
+    "openspecLocation": { "type": "string", "description": "The folder that holds the repo's OpenSpec files: changes/ for specs not built yet, specs/ for what is built. The spec workflow needs it." }
   }
 }
