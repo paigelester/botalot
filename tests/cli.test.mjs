@@ -34,5 +34,5 @@ test("setup run from the command leaves an existing contract alone and creates t
   const world = makeWorld();
   const setup = botalot(world.repo, "setup");
   assert.equal(setup.code, 0, setup.stderr);
-  assert.match(setup.stdout, /already exists; left as it is\.\n[\s\S]*Issue types created on GitHub: Spec, Design/);
+  assert.match(setup.stdout, /Issue types created on GitHub: Spec, Design[\s\S]*already on main; left as it is/);
 });

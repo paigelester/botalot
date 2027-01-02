@@ -110,7 +110,11 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    npx botalot setup
    ```
 
-   It does two things. It writes this contract, `.factory/contract.json`, and never changes one that is there:
+   In the app: Realms, then **Set up**. Either way it:
+
+   - creates the Spec and Design issue types on GitHub, if they aren't there
+   - opens a ticket, "Set up Botalot", typed Task
+   - opens a pull request that closes it and adds this contract, `.factory/contract.json`:
 
    ```json
    {
@@ -120,9 +124,9 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
    }
    ```
 
-   And it creates the Spec and Design issue types on GitHub.
+   It never changes a contract that is there, or anything in your own folder, and running it again makes nothing twice.
 
-3. **Commit the contract and merge it.** The repo can now write specs.
+3. **Merge the pull request.** The repo can now write specs.
 
 4. **Turn on other workflows when you want them.** Add each to `workflows`, with what it needs: a workflow refuses to start until the contract has it. `implement` and `fix-pr` need `commands.verify`, and all three use the factory's labels: `npx botalot labels --fix`. A full contract looks like this:
 
@@ -166,7 +170,7 @@ in-review + agent-owned           fix-pr is due when its PR has a failed check o
 ## Commands
 
 ```
-botalot setup                         Set this repo up for specs: write its contract if it has none, and create its issue types
+botalot setup                         Set this repo up for specs: create its issue types, and open a ticket and pull request with its contract
 botalot check [workflow]              Check this repo's contract
 botalot start <workflow> <ticket>     Start a run for a ticket
 botalot start spec                    Write a spec with Claude in the terminal, from the idea to its tickets

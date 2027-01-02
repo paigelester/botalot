@@ -33,9 +33,9 @@ export function requireSetup(repo) {
     if (problems.length) throw failing(problems);
     return;
   }
-  if (!existsSync(join(inSpecFolder(repo) ? repo : main, CONTRACT_FILE))) throw new Error(`Set up this repo first. ${SET_UP}`);
+  if (!existsSync(join(inSpecFolder(repo) ? repo : main, CONTRACT_FILE))) throw new Error(`Set up this repo first, and merge the pull request it opens. ${SET_UP}`);
   if (here.problems.length) throw failing(here.problems);
-  if (from) throw new Error(`This repo is set up, but ${CONTRACT_FILE} isn't on ${from} yet. Commit it and merge it, then start the spec again.`);
+  if (from) throw new Error(`${CONTRACT_FILE} isn't on ${from} yet. Merge the setup pull request, then start the spec again. If there is none, set up opens one. ${SET_UP}`);
 }
 
 /** A new branch and folder for a spec, from the newest default branch. Inside one already, that one is used. */

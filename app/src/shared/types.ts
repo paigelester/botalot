@@ -170,7 +170,7 @@ export interface DragonApi {
     worktrees(id: string): Promise<Worktree[]>
     /** Where a new holding's branch would start: the remote default branch, or null if there is no remote. */
     remoteBase(id: string): Promise<string | null>
-    /** Set the realm up for the factory (`botalot setup`): write its contract if it has none, and create its issue types. */
+    /** Set the realm up for the factory (`botalot setup`): create its issue types, and open a pull request with its contract. */
     setup(id: string): Promise<{ ok: boolean; output: string }>
     /** Open issues for the realm from its tracker. `search` asks the tracker itself rather than listing recent ones. */
     issues(id: string, search?: string): Promise<IssueList>

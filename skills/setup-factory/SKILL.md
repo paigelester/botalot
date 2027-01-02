@@ -11,7 +11,7 @@ Run every `botalot` command from the repo being set up (`npx botalot` when it is
 
 ## Steps
 
-1. **Run setup.** Run `botalot setup`. It writes a `.factory/contract.json` for specs if there is none, and creates the Spec and Design issue types. If it could not create the types, give the human the command it printed. Done when you have its output. If the human only wants to write specs, skip to step 4.
+1. **Run setup.** Run `botalot setup`. It creates the Spec and Design issue types, and opens a ticket and a pull request that adds a `.factory/contract.json` for specs if the default branch has none. Give the human the links: merging is theirs. If it could not create the types, give the human the command it printed. Done when you have its output. If the human only wants to write specs, skip to step 4.
 2. **Turn on the other workflows the human asked for.** Add each to `workflows`, with what it needs. Check each field against the repo itself, never from guesses:
    - `botalot`: the installed version (`botalot --help` prints it).
    - `stacks`: the stacks the repo uses, from the names `botalot list` prints.

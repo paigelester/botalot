@@ -228,7 +228,7 @@ test("no spec starts until the repo is set up, its contract passes and it is mer
   w.git("rm", "-q", "-r", ".factory");
   w.git("commit", "-q", "-m", "chore: no contract");
   w.git("push", "-q");
-  assert.match(check().stderr, /^Set up this repo first\. In the app: Realms, then Set up\. In a terminal, in this repo: botalot setup\./);
+  assert.match(check().stderr, /^Set up this repo first, and merge the pull request it opens\. In the app: Realms, then Set up\. In a terminal, in this repo: botalot setup\./);
   assert.match(w.refused("start", "spec"), /Set up this repo first/);
   assert.match(w.start().stderr, /isn't set up[\s\S]*contract\.json is missing/);
   assert.ok(!existsSync(join(w.root, "site-worktrees")));
@@ -237,7 +237,7 @@ test("no spec starts until the repo is set up, its contract passes and it is mer
   w.write(".factory/contract.json", contract.replace("openspecLocation", "elsewhere"));
   assert.match(check().stderr, /setup isn't finished[\s\S]*needs "openspecLocation"/);
   w.write(".factory/contract.json", contract);
-  assert.match(check().stderr, /isn't on origin\/main yet\. Commit it and merge it/);
+  assert.match(check().stderr, /isn't on origin\/main yet\. Merge the setup pull request/);
   w.git("add", "-A");
   w.git("commit", "-q", "-m", "chore: contract");
   w.git("push", "-q");

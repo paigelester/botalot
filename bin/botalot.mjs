@@ -23,7 +23,7 @@ import { board, due } from "../cli/lib/board.mjs";
 
 const HELP = `botalot ${BRAIN_VERSION}
 
-  botalot setup                         Set this repo up for specs: write its contract if it has none, and create its issue types
+  botalot setup                         Set this repo up for specs: create its issue types, and open a ticket and pull request with its contract
   botalot check [workflow]              Check this repo's contract (${CONTRACT_FILE})
   botalot start <workflow> <ticket>     Start a run for a ticket, e.g. botalot start implement 12
                 [--owner human|agent]   Override the ticket's owner label
