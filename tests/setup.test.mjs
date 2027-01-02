@@ -36,10 +36,10 @@ test("setup creates the missing types, and a Task ticket and pull request that a
 Set up Botalot in this repository.
 
 ## Acceptance criteria
-- [ ] \`.factory/contract.json\` is on the default branch.
-- [ ] The contract turns on the \`spec\` workflow.
-- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`).
-- [ ] The contract passes Botalot's check.
+- [ ] \`.factory/contract.json\` is on the default branch
+- [ ] The contract turns on the \`spec\` workflow
+- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
+- [ ] The contract passes Botalot's check
 `,
   );
   const [pr] = gh.prs;

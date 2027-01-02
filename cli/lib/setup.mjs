@@ -31,10 +31,10 @@ const TICKET = `## Purpose
 Set up Botalot in this repository.
 
 ## Acceptance criteria
-- [ ] \`${CONTRACT_FILE}\` is on the default branch.
-- [ ] The contract turns on the \`spec\` workflow.
-- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`).
-- [ ] The contract passes Botalot's check.
+- [ ] \`${CONTRACT_FILE}\` is on the default branch
+- [ ] The contract turns on the \`spec\` workflow
+- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
+- [ ] The contract passes Botalot's check
 `;
 
 /**
