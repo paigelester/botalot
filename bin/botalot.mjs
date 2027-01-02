@@ -4,6 +4,7 @@
 // The app runs this file with its own executable acting as Node. Everything started from here (agents, a repo's
 // checks) must not inherit that switch, or an Electron app among them would start as plain Node too.
 delete process.env.ELECTRON_RUN_AS_NODE;
+import { resolve } from "node:path";
 import { BRAIN_VERSION, runsDir } from "../cli/lib/paths.mjs";
 import { knowledgeFiles, readKnowledge, reviewNames, stackNames, workflowNames } from "../cli/lib/brain.mjs";
 import { CONTRACT_FILE, checkContract, readContract } from "../cli/lib/contract.mjs";
@@ -14,15 +15,20 @@ import { topLevel, worktreeTree } from "../cli/lib/git.mjs";
 import { OPEN_STATUSES, allStates, isAlive, loadState } from "../cli/lib/runs.mjs";
 import { summary } from "../cli/lib/report.mjs";
 import { indexLine, setupRepo } from "../cli/lib/setup.mjs";
-import { approve, pick, syncLabels } from "../cli/lib/tickets.mjs";
+import * as specRun from "../cli/lib/spec-run.mjs";
+import { requireSetup, startSpec } from "../cli/lib/spec-start.mjs";
+import { checkSpec } from "../cli/lib/specs.mjs";
+import { approve, pick, syncLabels, syncTypes } from "../cli/lib/tickets.mjs";
 import { board, due } from "../cli/lib/board.mjs";
 
 const HELP = `botalot ${BRAIN_VERSION}
 
-  botalot setup [--no-labels]           Set this repo up: write its contract if it has none, and its labels
+  botalot setup                         Set this repo up for specs: create its issue types, and open a ticket and pull request with its contract
   botalot check [workflow]              Check this repo's contract (${CONTRACT_FILE})
   botalot start <workflow> <ticket>     Start a run for a ticket, e.g. botalot start implement 12
                 [--owner human|agent]   Override the ticket's owner label
+  botalot start spec                    Write a spec with Claude, here in the terminal, from the idea to its tickets
+                [--check]               Only say whether this repo is set up for it
   botalot next [run]                    Carry on this repo's waiting run (after your step, or an answer)
   botalot status [--all] [--json]       Show open runs (or every run)
   botalot stop <run>                    End a run
@@ -34,6 +40,15 @@ const HELP = `botalot ${BRAIN_VERSION}
   botalot board [--json]                Show the tickets waiting on you: to approve, needing you, yours to build, in review
   botalot pick [ticket]                 Pick a refined ticket to work on: move it to selected (the oldest, with no number)
   botalot approve <ticket>              Approve a routed ticket: move it from selected to ready
+  botalot spec create <change> <area> <title>   Start a spec: create its proposal and spec files, to fill in
+  botalot spec check <change>           Check its format, then have a fresh Claude check its content. Three rounds at most
+  botalot spec retry <change>           Allow three more rounds after it stopped
+  botalot spec approve <change>         Approve the proposal and spec, and write their tickets
+                [--design]              Write a design ticket too
+  botalot spec file <change>            Put the approved tickets on GitHub
+  botalot spec status <change>          Show where a spec is and what comes next
+  botalot check-spec <change>           Run only OpenSpec's format check on a change in openspec/changes/
+  botalot types [--fix]                 Compare GitHub's issue types with the ones specs need; create the missing ones
   botalot due [--json]                  Show the runs that should be started, by each workflow's trigger
   botalot list                          Show the workflows, reviews and stacks the brain has
 
@@ -69,7 +84,7 @@ function waitingRunHere(id) {
 
 const commands = {
   async setup() {
-    const { ok, lines } = setupRepo(topLevel(process.cwd()), { labels: !flags.has("--no-labels") });
+    const { ok, lines } = setupRepo(topLevel(process.cwd()));
     console.log(lines.join("\n"));
     process.exit(ok ? 0 : 1);
   },
@@ -83,7 +98,14 @@ const commands = {
 
   async start() {
     const [workflow, ticket] = rest;
-    if (!workflow || !/^\d+$/.test(ticket ?? "")) fail("Usage: botalot start <workflow> <ticket number>");
+    // The spec workflow starts from an idea, not a ticket, and is a conversation rather than a run.
+    if (workflow === "spec") {
+      const repo = topLevel(process.cwd());
+      // The app opens Claude itself, so it only asks whether a spec may start here.
+      if (flags.has("--check")) return requireSetup(repo);
+      process.exit(startSpec(repo));
+    }
+    if (!workflow || !/^\d+$/.test(ticket ?? "")) fail("Usage: botalot start <workflow> <ticket number>, or botalot start spec");
     const owner = option("--owner");
     if (owner && !["human", "agent"].includes(owner)) fail("--owner is human or agent.");
     const state = await startRun({ cwd: process.cwd(), workflow, ticket: Number(ticket), owner: owner ? `${owner}-owned` : undefined });
@@ -182,6 +204,34 @@ const commands = {
   async approve() {
     if (!/^\d+$/.test(rest[0] ?? "")) fail("Usage: botalot approve <ticket number>");
     console.log(approve(topLevel(process.cwd()), Number(rest[0])));
+  },
+
+  async "check-spec"() {
+    if (!rest[0]) fail("Usage: botalot check-spec <change>");
+    const { ok, path, output } = await checkSpec(topLevel(process.cwd()), rest[0]);
+    if (!ok) fail(`${path} doesn't pass the OpenSpec format check:\n${output}`);
+    console.log(`${path} passes the OpenSpec format check.`);
+  },
+
+  async spec() {
+    const [step, change, area, ...title] = rest;
+    if (!["create", "check", "retry", "approve", "file", "status"].includes(step) || !change || (step === "create" && !title.length)) fail("Usage: botalot spec create <change> <area> <title>, or botalot spec check|retry|approve|file|status <change>");
+    const repo = topLevel(process.cwd());
+    const { problems } = checkContract(repo, "spec");
+    if (problems.length) fail(`This repo isn't set up, so it can't have a spec yet. Run \`botalot setup\`:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+    if (step === "create") return console.log(specRun.create(repo, change, area, title.join(" ")));
+    if (step === "approve") return console.log(specRun.approve(repo, change, { design: flags.has("--design") }));
+    if (step !== "check") return console.log(specRun[step](repo, change));
+    const { ok, text } = await specRun.check(repo, change);
+    if (!ok) fail(text);
+    console.log(text);
+  },
+
+  async types() {
+    const { missing, set } = syncTypes(topLevel(process.cwd()), { fix: flags.has("--fix") });
+    if (set.length) console.log(`Created on GitHub: ${set.join(", ")}.`);
+    else if (missing.length) fail(`Missing issue types: ${missing.join(", ")}. Run \`botalot types --fix\` to create them.`);
+    else console.log("The Spec and Design issue types are on GitHub.");
   },
 
   async due() {

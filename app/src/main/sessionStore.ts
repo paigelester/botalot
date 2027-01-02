@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
+import type { DragonSkill } from '@shared/skills'
 import type { AgentKind } from '@shared/types'
 import { configDir } from './config'
 
@@ -15,6 +16,8 @@ export interface SessionRecord {
   startedAt: number
   /** The agent's own session id, once known. */
   agentSessionId?: string
+  /** The botalot skill it was summoned for, loaded again when it is woken. */
+  skill?: DragonSkill
   /** Set for a background dragon: its `claude agents` id. Absent for dragons that run in the app's pty. */
   backgroundId?: string
   lastSeenAt: number

@@ -1,63 +1,21 @@
-// Setting a repo up: drafting its contract from what the repo already says about itself, then the labels.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { stackNames } from "./brain.mjs";
-import { CONTRACT_FILE, checkContract } from "./contract.mjs";
+// Setting a repo up: a pull request with a contract that turns on the spec workflow, and the issue types its
+// tickets use. Nothing is guessed, and every other workflow is turned on by hand once the repo says what that workflow needs.
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CONTRACT_FILE, DEFAULT_OPENSPEC, checkContractText } from "./contract.mjs";
+import { must } from "./exec.mjs";
+import { defaultBranch, git, hasFolder, mainCheckout, tryGit } from "./git.mjs";
 import { BRAIN_VERSION } from "./paths.mjs";
-import { syncLabels } from "./tickets.mjs";
+import { createTicket, listTickets, openPr, prForBranch, syncTypes, typeNames } from "./tickets.mjs";
 
-const SCHEMA = "https://raw.githubusercontent.com/paigelester/botalot/main/schemas/contract.schema.json";
-
-/** The package.json scripts that are checks, in the order they should run. */
-const CHECK_SCRIPTS = ["lint", "format:check", "typecheck", "test", "build"];
-
-function readJson(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
+/** The contract every repo starts with. */
+const FIRST_CONTRACT = `{
+  "botalot": "${BRAIN_VERSION}",
+  "workflows": ["spec"],
+  "openspecLocation": "${DEFAULT_OPENSPEC}"
 }
-
-/** The package manager a repo uses, from its lockfile: how to install and how to run a script. */
-function packageManager(repo) {
-  if (existsSync(join(repo, "pnpm-lock.yaml"))) return { install: "pnpm install", run: "pnpm run" };
-  if (existsSync(join(repo, "yarn.lock"))) return { install: "yarn install", run: "yarn" };
-  return { install: "npm install", run: "npm run" };
-}
-
-/**
- * A first contract for a repo, read from the repo itself and never guessed: its checks from package.json
- * scripts (one `verify` script wins over the separate ones), its stacks from what it depends on. Returns the
- * contract and notes on anything a person should look at.
- */
-export function draftContract(repo) {
-  const pkg = readJson(join(repo, "package.json"));
-  const scripts = pkg?.scripts ?? {};
-  const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };
-  const pm = packageManager(repo);
-  const notes = [];
-
-  const found = [];
-  if (deps.typescript || existsSync(join(repo, "tsconfig.json"))) found.push("typescript");
-  if (deps.next) found.push("nextjs");
-  const stacks = found.filter((s) => stackNames().includes(s));
-
-  const commands = {};
-  if (pkg) commands.setup = [pm.install];
-  const checks = scripts.verify ? ["verify"] : CHECK_SCRIPTS.filter((s) => scripts[s]);
-  commands.verify = checks.map((s) => `${pm.run} ${s}`);
-  if (scripts.dev) commands.run = `${pm.run} dev`;
-  else if (scripts.start) commands.run = `${pm.run} start`;
-
-  if (!pkg) notes.push(`There is no package.json, so no checks were found. Add every check a change must pass to "commands.verify".`);
-  else if (commands.verify.length === 0) notes.push(`package.json has no ${CHECK_SCRIPTS.join(", ")} or verify script. Add every check a change must pass to "commands.verify".`);
-  if (stacks.length === 0) notes.push(`No known stack was found, so only the fundamentals load. Stacks: ${stackNames().join(", ")}.`);
-  if (pkg && !deps.botalot) notes.push(`botalot is not a dev dependency here. To pin it for other machines and cloud agents: ${pm.install === "npm install" ? "npm install --save-dev" : pm.install.replace("install", "add -D")} github:paigelester/botalot#v${BRAIN_VERSION}`);
-
-  const contract = { $schema: SCHEMA, botalot: BRAIN_VERSION, stacks, commands, workflows: ["implement", "route", "fix-pr"], reviews: [{ paths: ["**"], run: ["code"] }] };
-  return { contract, notes };
-}
+`;
 
 /** One line saying what happened to the knowledge index. */
 export function indexLine({ status, file, why }) {
@@ -66,38 +24,132 @@ export function indexLine({ status, file, why }) {
   return `${status === "written" ? "Wrote" : "Updated"} the knowledge index in ${file}: sessions here read a rules file only when the task needs it.`;
 }
 
+const TITLE = "Set up Botalot";
+const PR_TITLE = "chore: set up Botalot";
+
+/** The one format a setup ticket has. */
+const TICKET = `## Purpose
+Set up Botalot in this repository.
+
+## Acceptance criteria
+- [ ] \`${CONTRACT_FILE}\` is on the default branch
+- [ ] The contract turns on the \`spec\` workflow
+- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
+- [ ] \`botalot check\` passes
+`;
+
 /**
- * Set a repo up: write a contract when it has none (an existing one is never overwritten), check it,
- * and create the factory's labels on GitHub. Returns the lines to print and whether the repo is ready.
+ * The files of `base` with `files` ([path, text] pairs) added, as a git tree. It is built in git's store with an index
+ * of its own, so the checkout, its branch and any work in it are never touched.
  */
-export function setupRepo(repo, { labels = true } = {}) {
+function buildTree(repo, base, files) {
+  const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
+  const env = { GIT_INDEX_FILE: join(dir, "index") };
+  const plumb = (args, input) => must("git", args, { cwd: repo, env, input });
+  try {
+    plumb(["read-tree", base]);
+    for (const [path, text] of files) plumb(["update-index", "--add", "--cacheinfo", `100644,${plumb(["hash-object", "-w", "--stdin"], text)},${path}`]);
+    return plumb(["write-tree"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The files setup proposes: the contract, and an empty OpenSpec folder when there is none. */
+function buildSetup(repo, base) {
+  const addsFolder = !hasFolder(repo, base.ref, DEFAULT_OPENSPEC);
+  // Git keeps no empty folders, so each needs a file.
+  const folder = addsFolder ? ["changes", "specs"].map((name) => [`${DEFAULT_OPENSPEC}/${name}/.gitkeep`, ""]) : [];
+  return { tree: buildTree(repo, base.ref, [[CONTRACT_FILE, FIRST_CONTRACT], ...folder]), addsFolder };
+}
+
+/** Origin's default branch, freshly fetched, as { name, ref }. */
+function remoteDefault(repo) {
+  const fetched = tryGit(repo, "fetch", "origin");
+  if (fetched.code !== 0) throw new Error(`Could not fetch from origin, so nothing was set up: ${fetched.stderr.trim().split("\n")[0]}`);
+  if (tryGit(repo, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD").code !== 0) tryGit(repo, "remote", "set-head", "origin", "--auto");
+  const name = defaultBranch(repo);
+  const ref = `origin/${name}`;
+  if (tryGit(repo, "rev-parse", "--verify", "--quiet", ref).code !== 0) throw new Error(`origin has no ${name} branch to add the contract to. Push one first.`);
+  return { name, ref };
+}
+
+/** The setup ticket, its branch and its pull request, each made only when it isn't there yet. Returns what to print. */
+function proposeContract(repo, { name, ref }, { tree, addsFolder }) {
+  let ticket = listTickets(repo).find((t) => t.title === TITLE);
   const lines = [];
-  const path = join(repo, CONTRACT_FILE);
-  if (existsSync(path)) lines.push(`${CONTRACT_FILE} already exists; left as it is.`);
+  if (ticket) lines.push(`The ticket is already open: ${ticket.url}`);
   else {
-    const { contract, notes } = draftContract(repo);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(contract, null, 2) + "\n");
-    lines.push(`Wrote ${CONTRACT_FILE}:`, `  stacks: ${contract.stacks.join(", ") || "(none)"}`, `  checks: ${contract.commands.verify.join(", ") || "(none)"}`);
-    for (const note of notes) lines.push(`Note: ${note}`);
+    if (!typeNames(repo).includes("Task")) throw new Error("No ticket or pull request was made, because GitHub's Task issue type is missing or turned off for this repo. Turn it on, then run setup again.");
+    ticket = createTicket(repo, { title: TITLE, body: TICKET, type: "Task", labels: [] });
+    lines.push(`Ticket: ${ticket.url}`);
+    if (ticket.type !== "Task") lines.push("GitHub did not set its Task type: that needs write access to the repo.");
   }
 
-  const { problems } = checkContract(repo);
-  let ok = problems.length === 0;
-  if (ok) lines.push("The contract passes.");
-  else lines.push("The contract does not pass yet:", ...problems.map((p) => `- ${p}`));
+  const closes = `Closes: #${ticket.number}`;
+  const branch = `${ticket.number}-set-up-botalot`;
+  const open = prForBranch(repo, branch);
+  if (open) return [...lines, `The pull request is already open: ${open}`];
+  if (tryGit(repo, "ls-remote", "--exit-code", "--heads", "origin", branch).code !== 0) {
+    // The repo's own commit hooks don't run on this commit.
+    const commit = must("git", ["commit-tree", tree, "-p", ref, "-F", "-"], { cwd: repo, input: `${PR_TITLE}\n\n${closes}\n` });
+    git(repo, "push", "--no-verify", "origin", `${commit}:refs/heads/${branch}`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
+  try {
+    const bodyFile = join(dir, "body.md");
+    writeFileSync(bodyFile, `Adds \`${CONTRACT_FILE}\`, which turns on Botalot's spec workflow here${addsFolder ? `, and an empty \`${DEFAULT_OPENSPEC}\` folder for the specs` : ""}. \`botalot check\` passes on it.\n\n${closes}\n`);
+    lines.push(`Pull request: ${openPr(repo, { title: PR_TITLE, bodyFile, base: name, head: branch })}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return lines;
+}
 
-  if (labels) {
-    try {
-      const report = syncLabels(repo, { fix: true });
-      lines.push(report.set.length ? `Labels set on GitHub: ${report.set.join(", ")}.` : "The factory's labels are already on GitHub.");
-      if (report.retired.length) lines.push(`Retired labels are still on the repo: ${report.retired.join(", ")}. \`botalot labels --prune\` deletes them.`);
-    } catch (err) {
-      ok = false;
-      lines.push(`Could not set the labels on GitHub: ${err.message.split("\n")[0]}`, "Sign in with `gh auth login` and check the repo has Issues turned on, then run `botalot labels --fix`.");
-    }
+/**
+ * Set a repo up: create the Spec and Design issue types GitHub doesn't have, and, when the default branch has no
+ * contract, open a ticket and a pull request that adds one. Running it again makes nothing twice, and the local
+ * checkout is never changed. Returns the lines to print and whether all of it worked.
+ */
+export function setupRepo(cwd) {
+  const repo = mainCheckout(cwd);
+  const base = remoteDefault(repo);
+  const lines = [];
+  let ok = true;
+
+  try {
+    const { set } = syncTypes(repo, { fix: true });
+    lines.push(set.length ? `Issue types created on GitHub: ${set.join(", ")}.` : "The Spec and Design issue types are already on GitHub.");
+  } catch (err) {
+    ok = false;
+    lines.push(`The Spec and Design issue types are not on GitHub yet, so a spec can't be filed. ${err.message}`, "Then run setup again.");
   }
 
-  if (ok) lines.push("Next: run `botalot verify` to confirm every check passes on a clean checkout, then commit the contract.");
+  const check = (text, ref) => checkContractText(text, (folder) => hasFolder(repo, ref, folder));
+  const committed = tryGit(repo, "show", `${base.ref}:${CONTRACT_FILE}`);
+  if (committed.code === 0) {
+    lines.push(`${CONTRACT_FILE} is already on ${base.name}; left as it is.`);
+    const { contract, problems } = check(committed.stdout, base.ref);
+    if (problems.length) return { ok: false, lines: [...lines, "It does not pass yet:", ...problems.map((p) => `- ${p}`)] };
+    if (!contract.workflows.includes("spec")) lines.push(`To write specs here, add "spec" to its "workflows", and "openspecLocation": "${DEFAULT_OPENSPEC}".`);
+    else if (ok) lines.push("This repo is set up. A spec can start.");
+    return { ok, lines };
+  }
+
+  try {
+    // Checked on the files themselves, before anything is made on GitHub.
+    const setup = buildSetup(repo, base);
+    const { problems } = check(FIRST_CONTRACT, setup.tree);
+    if (problems.length) return { ok: false, lines: [...lines, "No ticket or pull request was made, because the contract would not pass its check:", ...problems.map((p) => `- ${p}`)] };
+    lines.push("The contract passes its check.");
+    lines.push(...proposeContract(repo, base, setup), "Next: merge the pull request. A spec can start once it is merged.");
+  } catch (err) {
+    return { ok: false, lines: [...lines, err.message] };
+  }
+  const local = join(repo, CONTRACT_FILE);
+  if (existsSync(local)) {
+    const same = readFileSync(local, "utf8").replace(/\r\n/g, "\n") === FIRST_CONTRACT;
+    lines.push(`This folder has its own ${CONTRACT_FILE} that isn't on ${base.name}${same ? "" : ", and it differs from the one in the pull request"}. Delete it before you pull, or git will refuse to.`);
+  }
   return { ok, lines };
 }

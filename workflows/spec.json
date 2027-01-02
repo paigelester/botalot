@@ -1,0 +1,8 @@
+{
+  "name": "spec",
+  "description": "Write a spec with Claude, from the idea to the ticket that adds it to the repo.",
+  "kind": "session",
+  "where": "holding",
+  "needs": ["openspecLocation"],
+  "skill": "write-spec"
+}

@@ -12,7 +12,7 @@ A workflow is a JSON file the driver (`botalot`) runs one step at a time. It own
 
 | Field | Means |
 |---|---|
-| `kind` | `work` (changes code; a dragon in the app) or `planning` (decides things; a goblin, and its result goes on the realm's board) |
+| `kind` | `work` (changes code; a dragon in the app) or `planning` (decides things; a goblin, and its result goes on the realm's board), or `session` (a conversation with the human, which has a `skill` to open with and no steps) |
 | `where` | `holding` (a worktree of its own) or `main` (the repo's main checkout, for a run that only reads) |
 | `trigger` | Optional. The labels a ticket must have (`labels`) and must not have (`without`) for the run to be due. With `"pr": "needs-work"`, the ticket's open pull request must also have a failed check or unanswered feedback, and no check still running. `botalot due` lists what is due; the app's patrol starts it |
 | `needs` | Dot paths that must be filled in the repo's `.factory/contract.json`, or the workflow refuses to start |
@@ -31,3 +31,4 @@ A workflow is a JSON file the driver (`botalot`) runs one step at a time. It own
 - `implement`: claim → build → verify → review → squash → PR → hand-off. Due when a ticket is ready and agent-owned.
 - `route`: select → route → post the plan and owner label. Due when a ticket is selected and has no owner. The human approves the result (`botalot approve`).
 - `fix-pr`: collect → fix → verify → review → squash → push → answer. Due when a ticket is in review and agent-owned, and its pull request has a failed check or unanswered feedback. One new commit per round; the human merges.
+- `spec`: a session. The human and Claude write a spec, and `botalot spec` holds the order. Started with `botalot start spec` or the app's **Write a spec**.

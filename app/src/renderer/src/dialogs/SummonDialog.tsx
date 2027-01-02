@@ -8,9 +8,11 @@ interface Props {
   projects: Project[]
   initialProjectId: string | null
   onClose(): void
-  onSummoned(): void
+  /** `openId` is set when the dragon asks you something first, so its terminal should open. */
+  onSummoned(openId?: string): void
 }
 
+type Purpose = 'quest' | 'spec'
 type Mode = 'main' | 'existing' | 'new'
 /** How a new holding gets its name. */
 type Naming = 'issue' | 'manual' | 'draft'
@@ -28,6 +30,7 @@ When I say "go": ${file}, then rename this branch to <issue-key>-<short-slug> wi
 /** The summoning circle: choose a realm, a holding, a name, and a first quest. */
 export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }: Props) {
   const [projectId, setProjectId] = useState(initialProjectId ?? projects[0]?.id ?? '')
+  const [purpose, setPurpose] = useState<Purpose>('quest')
   const [mode, setMode] = useState<Mode>('main')
   const [naming, setNaming] = useState<Naming>('issue')
   const [worktrees, setWorktrees] = useState<Worktree[]>([])
@@ -49,7 +52,8 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
   const tracker: Tracker['kind'] = project?.tracker?.kind ?? 'none'
   const trackerReady = tracker !== 'none'
   const dragonSlug = slugify(name) || 'dragon'
-  const runIt = asRun && mode === 'new' && naming === 'issue'
+  const specIt = purpose === 'spec'
+  const runIt = !specIt && asRun && mode === 'new' && naming === 'issue'
 
   useEffect(() => {
     void api.names.random().then(setName)
@@ -118,6 +122,20 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
       }
       return
     }
+    if (specIt) {
+      setBusy(true)
+      try {
+        // A spec is files to commit, so it gets a holding of its own where the realm can have one.
+        const target: SpawnRequest['target'] = project.isGit ? { kind: 'new', branch: `spec/${dragonSlug}`, folder: dragonSlug } : { kind: 'main' }
+        const session = await api.sessions.spawn({ projectId: project.id, target, skill: 'write-spec', name: name.trim() || undefined })
+        onSummoned(session.id)
+      } catch (err) {
+        setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     let target: SpawnRequest['target']
     if (mode === 'new') {
       const t = newTarget()
@@ -176,6 +194,27 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
         </label>
 
         <fieldset>
+          <legend>What is it for?</legend>
+          <label className="radio">
+            <input type="radio" checked={!specIt} onChange={() => setPurpose('quest')} />
+            <span>
+              <b>A quest</b> — you say where it works and what it does
+            </span>
+          </label>
+          <label className="radio">
+            <input type="radio" checked={specIt} onChange={() => setPurpose('spec')} />
+            <span>
+              <b>Write a spec</b> — from an idea to tickets
+              <span className="hint block">
+                Nothing to type here: it asks what your idea is. You approve the spec, then the tickets.
+                {project?.isGit ? ' It works in a new holding of its own.' : ''}
+              </span>
+            </span>
+          </label>
+        </fieldset>
+
+        {specIt ? null : (
+        <fieldset>
           <legend>Where does it roost?</legend>
           <label className="radio">
             <input type="radio" checked={mode === 'main'} onChange={() => setMode('main')} />
@@ -216,8 +255,9 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
             </span>
           </label>
         </fieldset>
+        )}
 
-        {mode === 'new' ? (
+        {mode === 'new' && !specIt ? (
           <fieldset>
             <legend>What is the holding called?</legend>
             <label className="radio">
@@ -282,6 +322,8 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
           </span>
         </label>
 
+        {specIt ? null : (
+          <>
         <label>
           First quest (optional opening prompt)
           <textarea
@@ -299,6 +341,8 @@ export function SummonDialog({ projects, initialProjectId, onClose, onSummoned }
             <span className="hint block">Runs as a Claude Code background session (claude --bg). Click it to attach; Slay stops it, Bury removes it.</span>
           </span>
         </label>
+          </>
+        )}
           </>
         )}
 

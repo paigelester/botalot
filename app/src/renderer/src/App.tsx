@@ -199,7 +199,13 @@ export function App() {
           projects={projects}
           initialProjectId={summon.projectId}
           onClose={() => setSummon(null)}
-          onSummoned={() => setSummon(null)}
+          onSummoned={(openId) => {
+            setSummon(null)
+            if (openId) {
+              setBoardFor(null)
+              setSelectedId(openId)
+            }
+          }}
         />
       ) : null}
       {realms ? (

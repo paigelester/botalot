@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Project, Tracker } from '@shared/types'
 import { api } from '../api'
 
@@ -10,6 +10,19 @@ interface Props {
 
 function hex(tint: number): string {
   return '#' + tint.toString(16).padStart(6, '0')
+}
+
+/** Text with its web addresses made into links, which open in the browser. */
+function withLinks(text: string): ReactNode[] {
+  return text.split(/(https:\/\/\S+)/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer">
+        {part}
+      </a>
+    ) : (
+      part
+    )
+  )
 }
 
 /** Manage realms: show, hide or remove projects, add folders, change colours, worktree layout and issue tracker. */
@@ -94,7 +107,7 @@ export function RealmsDialog({ onClose }: Props) {
                       className="ghost small"
                       disabled={setup?.id === p.id && setup.busy}
                       onClick={() => void runSetup(p.id)}
-                      title="Runs `botalot setup` here: writes .factory/contract.json if the realm has none, and creates the factory's labels on GitHub"
+                      title="Runs `botalot setup` here: creates the Spec and Design issue types on GitHub if they are missing, then opens a ticket and a pull request that adds .factory/contract.json. Your own folder is left alone"
                     >
                       {setup?.id === p.id && setup.busy ? 'Setting up…' : 'Set up'}
                     </button>
@@ -117,7 +130,7 @@ export function RealmsDialog({ onClose }: Props) {
                     </button>
                   )}
                 </div>
-                {setup?.id === p.id && setup.output ? <pre className={'realm-setup' + (setup.ok ? '' : ' realm-setup-failed')}>{setup.output}</pre> : null}
+                {setup?.id === p.id && setup.output ? <pre className={'realm-setup' + (setup.ok ? '' : ' realm-setup-failed')}>{withLinks(setup.output)}</pre> : null}
                 {t.kind !== 'none' ? (
                   <div className="realm-patrol">
                     <label className="radio" title="Every couple of minutes while Botalot runs, start the runs that are due here: routing for tickets labelled factory:selected, building for tickets labelled factory:ready and factory:agent-owned. The realm needs a .factory/contract.json.">

@@ -397,6 +397,8 @@ select:focus {
   background: #3a1a12;
   padding: 6px 10px;
   border-radius: 4px;
+  /* The CLI answers in lines. */
+  white-space: pre-line;
 }
 .actions {
   display: flex;

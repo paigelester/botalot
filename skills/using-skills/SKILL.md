@@ -46,7 +46,8 @@ Meta
 
 Factory
   Setting up a repo for the factory? ──────────────→ setup-factory
-  Turning work into tickets? ──────────────────────→ create-tickets
+  Turning an idea into a spec and its ticket? ─────→ write-spec (from a terminal: botalot start spec)
+  Turning work into tickets, with no spec? ──────────────────────→ create-tickets
   Routing a selected ticket? ──────────────────────→ the route workflow (below), not a skill
   Reading, labelling or handing off a ticket? ─────→ factory-labels
   Implementing a ticket from ready to PR? ─────────→ the implement workflow (below), not a skill
@@ -81,6 +82,7 @@ On a human-owned ticket the developer is the build step: the run waits for them,
 The chains below have no workflow file yet. Follow them by hand, starting at the first step that hasn't been done:
 
 ```
+Idea to spec ticket: write-spec; botalot files the spec ticket, and a design ticket if needed
 Create tickets:      a grill session (when the work is fuzzy) → create-tickets
 PR workflow:         the fix-pr workflow (until green, threads answered) → merge-pr (pre-filter, risk, merge or notify human) → close-out
 ```

@@ -1,70 +1,140 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { contractProblems } from "../cli/lib/contract.mjs";
+import { checkContract } from "../cli/lib/contract.mjs";
+import { setupRepo } from "../cli/lib/setup.mjs";
 import { BRAIN_VERSION } from "../cli/lib/paths.mjs";
-import { draftContract, setupRepo } from "../cli/lib/setup.mjs";
 import { makeWorld } from "./helpers.mjs";
 
-function folder(files) {
-  const dir = mkdtempSync(join(tmpdir(), "botalot-setup-"));
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
-  return dir;
+const CONTRACT = `{\n  "botalot": "${BRAIN_VERSION}",\n  "workflows": ["spec"],\n  "openspecLocation": "openspec"\n}\n`;
+
+/** A world whose repo has no contract, on GitHub with `types`. */
+function bareWorld(types = ["Bug", "Task"], { openspec = true } = {}) {
+  const world = makeWorld();
+  world.git("rm", "-q", "-r", ".factory");
+  if (openspec) {
+    mkdirSync(join(world.repo, "openspec/changes"), { recursive: true });
+    world.write("openspec/changes/.gitkeep", "");
+    world.git("add", "openspec");
+  }
+  world.git("commit", "-q", "-m", "chore: no contract");
+  world.git("push", "-q");
+  world.setGh = (over) => writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify({ ...world.gh(), ...over }));
+  world.setGh({ types });
+  return world;
 }
 
-test("a drafted contract takes its checks and stacks from the repo, and is well formed", () => {
-  const repo = folder({
-    "package.json": { scripts: { dev: "next dev", build: "next build", lint: "eslint", test: "vitest run", "test:watch": "vitest" }, dependencies: { next: "16" }, devDependencies: { typescript: "5", botalot: "x" } },
-    "package-lock.json": "{}",
-  });
-  const { contract, notes } = draftContract(repo);
+test("setup creates the missing types, and a Task ticket and pull request that adds only the contract", () => {
+  const world = bareWorld();
+  const { ok, lines } = setupRepo(world.repo);
+  const text = lines.join("\n");
+  assert.ok(ok, text);
 
-  assert.deepEqual(contract.stacks, ["typescript", "nextjs"]);
-  assert.deepEqual(contract.commands, { setup: ["npm install"], verify: ["npm run lint", "npm run test", "npm run build"], run: "npm run dev" });
-  assert.equal(contract.botalot, BRAIN_VERSION);
-  assert.deepEqual(contractProblems(contract), []);
-  assert.deepEqual(notes, []);
+  const gh = world.gh();
+  assert.deepEqual(gh.types, ["Bug", "Task", "Spec", "Design"]);
+  const ticket = gh.issues[13];
+  assert.deepEqual([ticket.title, ticket.type, ticket.labels], ["Set up Botalot", "Task", []]);
+  assert.equal(
+    ticket.body,
+    `## Purpose
+Set up Botalot in this repository.
+
+## Acceptance criteria
+- [ ] \`.factory/contract.json\` is on the default branch
+- [ ] The contract turns on the \`spec\` workflow
+- [ ] The contract says where the OpenSpec folder is (\`openspecLocation\`)
+- [ ] \`botalot check\` passes
+`,
+  );
+  const [pr] = gh.prs;
+  assert.deepEqual([pr.title, pr.base, pr.head], ["chore: set up Botalot", "main", "13-set-up-botalot"]);
+  assert.match(pr.body, /`botalot check` passes on it\.\n\nCloses: #13/);
+  assert.equal(world.git("log", "-1", "--format=%B", "origin/13-set-up-botalot").trim(), "chore: set up Botalot\n\nCloses: #13");
+  assert.match(text, /passes its check\.\nTicket: https:\S+\/13\nPull request: https:\S+\/1\nNext: merge/);
+
+  world.git("fetch", "-q", "origin");
+  assert.equal(world.git("diff", "--name-only", "origin/main", "origin/13-set-up-botalot"), ".factory/contract.json");
+  assert.equal(world.git("show", "origin/13-set-up-botalot:.factory/contract.json") + "\n", CONTRACT);
+
+  world.git("merge", "-q", "--ff-only", "origin/13-set-up-botalot");
+  assert.deepEqual(checkContract(world.repo, "spec").problems, []);
+  assert.match(checkContract(world.repo, "implement").problems.join("\n"), /doesn't turn on the "implement" workflow[\s\S]*needs "commands\.verify"/);
+  world.git("push", "-q");
+  const after = setupRepo(world.repo);
+  assert.ok(after.ok);
+  assert.match(after.lines.join("\n"), /already on main; left as it is[\s\S]*This repo is set up/);
+  assert.equal(world.gh().prs.length, 1);
 });
 
-test("one verify script wins over the separate checks, and the lockfile picks the package manager", () => {
-  const repo = folder({ "package.json": { scripts: { verify: "x", lint: "y", start: "z" } }, "pnpm-lock.yaml": "", "tsconfig.json": "{}" });
-  const { contract, notes } = draftContract(repo);
-
-  assert.deepEqual(contract.commands, { setup: ["pnpm install"], verify: ["pnpm run verify"], run: "pnpm run start" });
-  assert.deepEqual(contract.stacks, ["typescript"]);
-  assert.match(notes.join("\n"), /botalot is not a dev dependency here[\s\S]*pnpm add -D github:paigelester\/botalot#v/);
+test("setup leaves the checkout alone: its branch, staged work, and files", () => {
+  const world = bareWorld();
+  world.git("checkout", "-q", "-b", "my-work");
+  world.write("staged.txt", "mine\n");
+  world.git("add", "staged.txt");
+  world.write("loose.txt", "mine\n");
+  const look = () => [world.git("status", "--porcelain", "--branch"), world.git("branch"), world.git("rev-parse", "HEAD")];
+  const before = look();
+  assert.ok(setupRepo(world.repo).ok);
+  assert.deepEqual(look(), before);
+  assert.ok(!existsSync(join(world.repo, ".factory/contract.json")));
 });
 
-test("a repo with nothing to read gets a contract that says what is missing, never invented checks", () => {
-  const { contract, notes } = draftContract(folder({}));
-  assert.deepEqual(contract.commands, { verify: [] });
-  assert.deepEqual(contract.stacks, []);
-  assert.match(notes.join("\n"), /no package\.json[\s\S]*No known stack/);
+test("setup run again makes no second ticket, branch or pull request, and finishes one that stopped halfway", () => {
+  const world = bareWorld();
+  setupRepo(world.repo);
+  assert.match(setupRepo(world.repo).lines.join("\n"), /ticket is already open[\s\S]*pull request is already open/);
+  assert.equal(Object.keys(world.gh().issues).length, 2);
+  assert.equal(world.gh().prs.length, 1);
+
+  world.setGh({ prs: [] });
+  assert.match(setupRepo(world.repo).lines.join("\n"), /ticket is already open[\s\S]*Pull request: https/);
+  assert.equal(Object.keys(world.gh().issues).length, 2);
 });
 
-test("setup writes the contract and the labels, and never overwrites a contract that is there", () => {
+test("with no Task type, setup says so and files nothing", () => {
+  const world = bareWorld(["Spec", "Design"]);
+  const { ok, lines } = setupRepo(world.repo);
+  assert.equal(ok, false);
+  assert.match(lines.join("\n"), /No ticket or pull request was made, because GitHub's Task issue type is missing or turned off/);
+  assert.equal(Object.keys(world.gh().issues).length, 1);
+  assert.equal(world.gh().prs.length, 0);
+});
+
+test("setup says when the folder has a copy of the contract that would block a pull", () => {
+  const world = bareWorld();
+  mkdirSync(join(world.repo, ".factory"));
+  world.write(".factory/contract.json", CONTRACT);
+  assert.match(setupRepo(world.repo).lines.at(-1), /Delete it before you pull/);
+  assert.ok(existsSync(join(world.repo, ".factory/contract.json")));
+});
+
+test("setup never changes a contract that is there, and says how to turn specs on", () => {
   const world = makeWorld();
-  const before = readFileSync(join(world.repo, ".factory", "contract.json"), "utf8");
-  const kept = setupRepo(world.repo);
-  assert.ok(kept.ok);
-  assert.match(kept.lines.join("\n"), /already exists; left as it is[\s\S]*The contract passes[\s\S]*Labels set on GitHub: factory:new/);
-  assert.equal(readFileSync(join(world.repo, ".factory", "contract.json"), "utf8"), before);
-  assert.equal(world.gh().labels.length, 10);
-
-  world.git("rm", "-q", "-r", ".factory");
-  writeFileSync(join(world.repo, "package.json"), JSON.stringify({ scripts: { test: "node check.mjs" } }));
-  const fresh = setupRepo(world.repo);
-  assert.ok(fresh.ok);
-  assert.ok(existsSync(join(world.repo, ".factory", "contract.json")));
-  assert.match(fresh.lines.join("\n"), /Wrote \.factory\/contract\.json[\s\S]*checks: npm run test[\s\S]*already on GitHub/);
+  const { ok, lines } = setupRepo(world.repo);
+  assert.ok(ok);
+  assert.match(lines.join("\n"), /left as it is[\s\S]*add "spec" to its "workflows"/);
+  assert.equal(world.gh().prs.length, 0);
+  assert.match(checkContract(world.repo, "spec").problems.join(), /doesn't turn on the "spec" workflow/);
 });
 
-test("setup says the repo is not ready when the drafted contract has no checks", () => {
-  const world = makeWorld();
-  world.git("rm", "-q", "-r", ".factory");
-  const result = setupRepo(world.repo, { labels: false });
-  assert.equal(result.ok, false);
-  assert.match(result.lines.join("\n"), /does not pass yet[\s\S]*"commands\.verify" must be a list of commands/);
+test("where there is no OpenSpec folder, the same pull request adds an empty one", () => {
+  const world = bareWorld(undefined, { openspec: false });
+  const { ok, lines } = setupRepo(world.repo);
+  assert.equal(ok, true, lines.join("\n"));
+  const [pr] = world.gh().prs;
+  const files = world.git("diff", "--name-only", "origin/main", `origin/${pr.headRefName ?? pr.head}`).trim().split("\n");
+  assert.deepEqual(files, [".factory/contract.json", "openspec/changes/.gitkeep", "openspec/specs/.gitkeep"]);
+  assert.match(pr.body, /and an empty `openspec` folder for the specs\. `botalot check` passes on it/);
+});
+
+test("when the OpenSpec folder can't be added, setup makes no ticket or pull request", () => {
+  const world = bareWorld(undefined, { openspec: false });
+  world.write("openspec", "a file, not a folder");
+  world.git("add", "-A");
+  world.git("commit", "-q", "-m", "chore: file");
+  world.git("push", "-q");
+  assert.equal(setupRepo(world.repo).ok, false);
+  assert.equal(Object.keys(world.gh().issues).length, 1);
+  assert.equal(world.gh().prs.length, 0);
 });

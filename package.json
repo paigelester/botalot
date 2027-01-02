@@ -9,8 +9,10 @@
     "botalot": "bin/botalot.mjs"
   },
   "files": [
+    ".claude-plugin",
     "bin",
     "cli",
+    "hooks",
     "workflows",
     "skills",
     "knowledge",
